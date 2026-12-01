@@ -13,6 +13,10 @@ when the binary is available, else in Python (``kobayashi_pw.orders.optimize``):
     work_model.py (default);
   * ``v7``   — ham_ordering._dp_cost (the hand-built proxy);
   * ``v2``   — the additive cost sum 2**nb (fw/pw)**2 + 0.001*fw.
+  * ``edges`` — an upper bound on the number of edges of the DP's state graph,
+    sum_t B(c1, c2) * (1 + nb + C(nb, 2)) (kobayashi_pw.orders.make_model_edges;
+    doc/state_model_design.md §7).  Additive: optimised in Python with engine kopt
+    (kopt itself has no such cost), or in generated C with engine dsl.
 
 Orderings are returned in the frontier-DP direction used by ham_dp_c.
 
@@ -35,7 +39,7 @@ from typing import Hashable
 
 from kobayashi_pw.core import Graph
 from kobayashi_pw.io import from_edges
-from kobayashi_pw.orders import (OrderDAG, find_kopt, k_best, make_model_v7, model_v2,
+from kobayashi_pw.orders import (OrderDAG, find_kopt, k_best, make_model_edges, make_model_v7, model_v2,
                                  optimize, optimize_file)
 
 from .ham_ordering import _dp_cost, frontier_width
@@ -43,7 +47,7 @@ from .work_model import DEFAULT_PATH as DEFAULT_WORK_MODEL, WorkModel
 
 _REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DEFAULT_DAG_CACHE = os.path.join(_REPO, "data", "dags")
-COSTS = ("work", "v7", "v2")
+COSTS = ("work", "v7", "v2", "edges")
 
 
 # ---------------------------------------------------------------------------
@@ -173,13 +177,17 @@ def load_dag(adj: dict, *, cache_dir: str | None = DEFAULT_DAG_CACHE, kpw_bin: s
 # ---------------------------------------------------------------------------
 
 def cost_model(cost: str, n: int, *, work_model: str | None = None,
-               expand_base: float = 1.55, density_alpha: float = 0.25):
+               expand_base: float = 1.55, density_alpha: float = 0.25, g=None):
     if cost == "work":
         return WorkModel.load(work_model or DEFAULT_WORK_MODEL).orders_model(n)
     if cost == "v7":
         return make_model_v7(expand_base, density_alpha)
     if cost == "v2":
         return model_v2
+    if cost == "edges":
+        if g is None:
+            raise ValueError("cost 'edges' needs the graph (g=...)")
+        return make_model_edges(g)
     raise ValueError(f"unknown cost {cost!r}; expected one of {COSTS}")
 
 
@@ -343,7 +351,9 @@ def _kpw_order_once(adj: dict, *, cost: str = "work", work_model: str | None = N
         raise ValueError(f"unknown engine {engine!r}; expected 'kopt' or 'dsl'")
     h = dag if dag is not None else load_dag(adj, **dag_kw)
     n = h.g.n
-    kopt = None if (python or h.path is None) else find_kopt(kopt_bin)
+    # kopt has no edge-bound cost; that cost is optimised in Python (it is additive,
+    # so one label per node).
+    kopt = None if (python or h.path is None or cost == "edges") else find_kopt(kopt_bin)
     t0 = time.time()
     if kopt is not None:
         beta = WorkModel.load(work_model or DEFAULT_WORK_MODEL).beta if cost == "work" else None
@@ -354,7 +364,7 @@ def _kpw_order_once(adj: dict, *, cost: str = "work", work_model: str | None = N
         optimiser = "C"
     else:
         model = cost_model(cost, n, work_model=work_model,
-                           expand_base=expand_base, density_alpha=density_alpha)
+                           expand_base=expand_base, density_alpha=density_alpha, g=h.g)
         r = optimize(h.dag, model, max_labels=max_labels)
         order = list(r.tau)
         optimiser = "python"

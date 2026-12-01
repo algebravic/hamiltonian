@@ -3573,4 +3573,726 @@ I've updated the three other talk1 slides that still described the April state. 
 
 Both times are measured values from the logs, but they will change once the work model is settled. They're the only timings I added to talk1.
 
-I left the Part IV slides on MaxSAT and simulated annealing as they were. They're the historical pipeline, and the new Kobayashi slide follows them. Say if you want them labelled as the earlier method or shortened.
+I left the Part IV slides on MaxSAT and simulated annealing as they
+were. They're the historical pipeline, and the new Kobayashi slide
+follows them. Say if you want them labelled as the earlier method or
+shortened.
+
+Question
+========
+When you made up slides for kobayashi-pw you included helpful speaker
+notes indicating for each group of slides how much time I should spend
+and what is the main message. Can you do that for talk1 and talk2?
+
+Answer
+======
+I've added speaker notes to talk1 and talk2. Each group of slides has a note with its time, main message and a short per-slide breakdown, plus an overall timing plan on the title slide. The normal slide decks are unchanged; the notes only appear when you build the notes version.
+
+I didn't have a talk length for these two, so I budgeted each for about 48 minutes plus questions. Each overall note says what to cut first if you have less time. Tell me the actual slot and I'll rescale.
+
+**Talk I** (the algorithm talk):
+
+| Part | Slides | Minutes | Main message |
+|---|---|---|---|
+| Opening | 1–2 | 2 | The arc of the talk |
+| I. The Problem | 3–4 | 4 | Counting is #P-complete; the table is the goal |
+| II. Classical DP | 5–9 | 12 | Only the frontier's connectivity matters, so the ordering decides the cost; pruning gives 4.2× |
+| III. Bell numbers and pathwidth | 10–13 | 9 | The exponent is the pathwidth, not n |
+| IV. Computing the best ordering | 14–17 | 10 | Exact pathwidth in seconds, and exact optimisation over ≥10^26 optimal orderings |
+| V. Practical computation | 18–20 | 5 | Merging the records is the bottleneck; that's Talk II |
+| VI. New results | 21–24 | 6 | Exact values for n ≤ 75 |
+
+- **Part IV:** the note tells you to cover the MaxSAT and annealing slides briefly, as the first pipeline. It also reminds you to state two caveats aloud: the DAG holds only a subfamily of the optimal orderings, and which cost to minimise is still open.
+- **Part VI:** the note suggests being candid that the first n=75 value was wrong and has been withdrawn.
+
+**Talk II** (the engineering talk):
+
+| Part | Slides | Minutes | Main message |
+|---|---|---|---|
+| Opening | 1–2 | 2 | The arc of the talk |
+| I. The Problem | 3–5 | 5 | Summing a key/value stream when the table doesn't fit in cache or RAM |
+| II. Linear probing | 6–8 | 5 | The textbook hash table fails on memory, not speed |
+| III. Extendible hashing | 9–11 | 6 | The table grows with its contents |
+| IV. Locality at scale | 12–14 | 5 | Locality has to be enforced by reordering the writes |
+| V. OS memory management | 15–17 | 4 | The OS is part of the algorithm |
+| VI. Going parallel | 18–25 | 13 | Reduce by sorting, not hashing (the current design) |
+| VII. Results and lessons | 26–32 | 8 | The iterations compound, and the lessons apply beyond this DP |
+
+The Part VII note reminds you to say that the per-n times on the n ≤ 75 results slide (slide 29) come from different code versions.
+
+**Building the notes:** compile with `pdflatex -jobname talk1_notes "\def\talknotes{}\input{talk1}"`, and the same for talk2. This gives one page per group, with the slide thumbnail above the notes.
+
+I've put `talk1_notes.pdf` and `talk2_notes.pdf` in `doc/Talks`. I
+also replaced `talk1.pdf` and `talk2.pdf` there with fresh builds, so
+`talk1.pdf` now includes today's slide changes.
+
+Question
+========
+The n=66 run finished on the M3Pro/18GB laptop: `new_66_prune_new.txt`
+
+Answer
+======
+n=66 took 810.8 s of DP on the M3 Pro/18 GB, and its count, 1,389,466,102,344,323, matches the value already in `data/b071983.txt`.
+
+Compared with n=64 and n=65 from the same code on the same laptop:
+
+| n | pw | DP time | total states (pruned) | peak step | steps spilled to SSD |
+|---|---|---|---|---|---|
+| 64 | 14 | 867 s | 4.65e9 | 2.24e8 (step 42) | 0 |
+| 65 | 14 | 670 s | 2.94e9 | 2.79e8 (step 40) | 2 |
+| 66 | 14 | 811 s | 3.99e9 | 2.37e8 (step 39) | 1 (step 43, 4 of 666 runs) |
+
+- **Time follows total states, not n.** The time per state is 1.9–2.3×10⁻⁷ s in all three runs. So n=65 was faster than n=64 because its ordering gives about 37% fewer states. n=66 falls between them for the same reason.
+- **Spilling barely matters at this size.** n=66 spilled 4 of 666 runs at one step, and the peak memory use was 10.7 GB against a 14 GB budget.
+- **Ordering:** the pathwidth search took 0.3 s, and the work-model optimum came out exact at the first label cap, in 1.1 s.
+
+Within one pathwidth, how much an ordering costs is set by the state
+count it produces. That's what the work model should predict, so these
+three runs are good data for fitting it once we come back to it.
+
+Question
+========
+You should include a reference to the following paper, since he laid
+out the use of pathwidth for the problem of counting Hamiltonian
+cycles. You should say something about it in the main text of the
+paper.
+
+@article{Pettersson,
+  author  = {Pettersson, Ville H.},
+  title   = {Enumerating {H}amiltonian cycles},
+  journal = {Electron. J. Combin.},
+  volume  = {21},
+  number  = {4},
+  pages   = {\#P4.7},
+  year    = {2014},
+}
+
+Answer
+======
+I've added Pettersson to the paper. It now credits him in the introduction and has a paragraph on his paper in §2.2, "Pathwidth and the frontier DP". The paper compiles cleanly to 23 pages with no undefined references. `square_sum.bib` already had exactly your entry, so I didn't add a duplicate.
+
+**Introduction.** One new sentence says the tool we use is the frontier (border) DP along a small-width vertex ordering. It says Pettersson set this out for counting Hamiltonian cycles, with pathwidth as the governing parameter.
+
+**§2.2.** A new paragraph, opening with "This method is not new", says what his paper contains. I checked each point against the paper:
+- He processes the vertices in a fixed order and keeps one counter per border structure, with individual cycles never stored. The answer is the sum, over the final border structures, of each counter times the number of ways to complete that structure.
+- A border structure is a partition of some subset of the border (vertices in U adjacent to unprocessed vertices) into parts of size one or two.
+- The stated criterion is to minimize the maximum border size over all steps, which the paper equates with "the vertex separation number, or equivalently pathwidth."
+- He doesn't give an algorithm for an optimal ordering. His orderings are fixed by graph family: lexicographic for grid and king's graphs, reverse lexicographic for triangular grids, and distance from a corner with lexicographic tie-breaking for 3D grids.
+- Counts are computed modulo several prime powers (up to 256), and the total is recovered with the Chinese remainder theorem.
+- Memory, not CPU time, was the binding constraint in all cases.
+- He notes that the approach can easily be modified to enumerate hamiltonian paths and other similar structures.
+- The paragraph also mentions that he gives exact counts of the possible border structures.
+
+The paragraph ends by saying what is different here. G_n has no natural geometry, so finding an optimal ordering, and choosing among the many optimal ones, is a large part of our work (§§2.3, 9 and 10). The last sentence says you found Pettersson's paper only after the DP had been developed, the same statement `app_algorithms.tex` in the bounds paper already makes.
+
+One related point I didn't change. Our text bounds the number of
+states by Bell(w), while Pettersson gives an exact recurrence for the
+number of border structures. The two count somewhat different things:
+his parts have size at most two, and our state encoding has three slot
+kinds plus the closed-chain flag. So I didn't compare the bounds in
+the text. If you want, I can work out whether his count gives a
+tighter bound for our encoding.
+
+Question
+========
+Work that out. Also Pettersson mentions other papers (his references 5
+and 15) for extending the border by more than one vertex at a
+time. Have we ever considered that?
+
+Answer
+======
+The paper's Bell-number bound is wrong, and the logs contradict it. For our encoding the exact number of possible states is a different count, S(w), which is larger than Bell(w) at every width we use. Pettersson's count is the right starting point: with pruning, our bound is his count extended by at most two loose path ends. On the second question, we've already studied the closely related trade-off. On our orderings it would only help with blocks 13–27 steps long, which our measurements say is a bad deal. The full write-up is in `doc/state_count_bound.md`.
+
+## 1. The state count
+
+**What a state looks like.** In the current 16-slot key encoding, each frontier vertex has one of these values:
+- **0:** no edges yet.
+- **−1:** it already has two edges (interior).
+- **A label:** it is the end of a path segment.
+  - The label appears twice if the segment's other end is also on the frontier.
+  - It appears once if the other end has already been eliminated. I'll call this a *dangling* end.
+
+Labels are always renumbered in order of first appearance, and there are no other bits in the key. So a state is exactly: a matching on some of the frontier slots, with every other slot set to 0, −1 or a dangling end.
+
+**Counts.** These are proved, not measured.
+- **Unpruned:** S(w) = Σⱼ C(w,2j)(2j−1)!! 3^{w−2j}.
+- **Pruned:** pruning test (D) allows at most two forced path ends, so at most two dangling ends survive. That gives S_D(w) = T_w + w·T_{w−1} + C(w,2)·T_{w−2}.
+- **Pettersson's border structures are our states with no dangling end.** His T_w = Σⱼ C(w,2j)(2j−1)!! 2^{w−2j} is the count he gives for cycles. A cycle has no ends; a path adds up to two.
+
+| w | Bell(w) | T_w | S_D(w) | S(w) |
+|---|---|---|---|---|
+| 14 | 1.91e8 | 5.4e7 | 4.34e8 | 8.41e8 |
+| 15 | 1.38e9 | 2.7e8 | 2.27e9 | 4.69e9 |
+
+- **Small widths:** S(w) is larger than Bell(w) for every w up to 18, and S_D(w) for every w up to 16.
+- **Large widths:** S grows much more slowly than Bell. log S(w) is about (w/2) log w, while log Bell(w) is about w log w; I checked the asymptotic formula numerically.
+- **Per unit of width:** going from w = 14 to 15 multiplies S by 5.6 and S_D by 5.2. Bell gives 7.2, which is where the "6–7× per unit of width" in the talk came from.
+
+**Against the logs:**
+- No current-code run exceeds S, and no pruned run exceeds S_D. The pruned peaks fill about half of S_D: 0.55 at n = 66, 0.54 at n = 75.
+- **Bell is exceeded in practice.** The pruned peak at n = 66 is 2.37e8 states, above Bell(14) = 1.91e8. An unpruned n = 55 run held 2.04e5 states at w = 9, about ten times Bell(9).
+- **Older logs** (before the 26 November key change) exceed S by up to 1.93×. I re-ran one of those orderings with the current code and the counts fell within S. The difference is the old "closed chain" flag bit, which doubles the bound to 2·S.
+- **The withdrawn n = 75 run** goes over even that doubled bound from step 42 onward, by up to 3.1×. That's the key-slot bug.
+
+A one-line check after every step, table size ≤ S(fs) (or S_D(fs) with pruning), would have stopped that run at step 42 of 75. I haven't added it; it's an easy change if you want it.
+
+**What this breaks.** The conclusion that the cost is superexponential in the width, so width is the parameter, still stands. Only the function and the per-unit factor change. These places use Bell as a state bound:
+- **Paper:** §2.2, Observation 1, the Bell(13)/Bell(14) ratio in §9, and the treewidth comparison in §9.6. The treewidth argument needs to be redone, not just relabelled.
+- **Bounds paper:** `app_algorithms.tex`.
+- **talk1:** the Bell slide, the FPT slide, Competing Approaches, the Key Insight Cascade, and the speaker notes.
+
+The note has proposed replacement wording. I haven't edited any of these yet, because the talk1 change reshapes all of Part III; tell me if you want me to go ahead.
+
+## 2. Extending the border by several vertices at once
+
+I haven't read references [5] or [15] themselves; this is based on what Pettersson says about them. Section 2.1 says: "Instead of extending partial hamiltonian cycles one vertex at a time, one could extend several vertices at a time. Some examples of this approach include [5, 15]." It adds: "Extending several vertices at a time can help reduce the maximum border size." It also notes a drawback: "the running time for the extension step depends strongly on the number of vertices being added at one time." The paper does not use multi-vertex extension.
+
+**What we already do.** We do the one-vertex version. Within a step we add the vertex, apply its edges and do the eliminations before storing, so the in-step width (one more than the stored width) is never stored.
+
+**What blocks would buy.** If tables were stored only at chosen cut steps, the stored width could fall below pw only when every cut avoids the width-pw steps. So each block would have to span a whole run of consecutive width-pw steps. Our profiles make that expensive:
+- **n = 63 and n = 66:** the width stays at 14 for 27 consecutive steps.
+- **n = 75:** the width alternates between 15 and 14, but there is still one run of 13 steps at 15.
+
+**Cost.** Computing a block's transition state by state is the same as the window batching we measured in `hybrid_memory_design.md` (scheme A there, with batches of one state). Over 8-step windows, halving memory cost about 3× the work, and the cost grew with window length. So with our current orderings this is a bad trade.
+
+**Where it might still pay.** We could pick, among the optimal
+orderings, ones where the width-pw steps come in short runs separated
+by width pw−1. The Kobayashi DAG could optimise for that as a
+secondary cost. I haven't tried it, and I don't know whether such
+orderings exist for G_63.
+
+Question
+========
+Fix the places in the paper and talks where you use the Bell bound.
+
+Answer
+======
+Now the paper edits.
+
+Now talk1.
+
+I've replaced the Bell bound everywhere it was used. The main paper and talk1 both compile, and I checked the changed slides visually.
+
+**Main paper (`hampath_paper_full.tex`, now 24 pages):**
+- **§2.2** has a new paragraph, "How many states?". It describes a state as a matching of segment ends plus one of three values on each other frontier vertex, and gives the bounds:
+  - S(w) without pruning;
+  - S_D(w) with pruning, written in terms of Pettersson's T_w.
+
+  It gives the values at w = 14 and the growth rate of about 5.5× per unit of width. It also says explicitly that Bell(w) is not a bound here, and gives the n = 66 table (2.37·10⁸ states, more than Bell(14)) as the example. It separates what is proved (the bounds) from what is measured (the peak tables hold about 55% of S_D).
+- **Observation 1** now says that under a pathwidth-optimal ordering a step holds at most S(pw) states, or S_D(pw) after pruning.
+- **§9:**
+  - The Bell(13)/Bell(14) argument now uses S, which falls about 5.4× from w = 14 to w = 13. The "57 million → 8 million" estimate becomes about 10 million, and is stated as holding only if the tables were equally full.
+  - **§9.6 (treewidth):** a straightforward join checks up to S(tw)² pairs, against S(pw) states for a path step. For tw = 9 and pw = 10 that is 5.2·10¹⁰ against 1.1·10⁶, so a join costs about 4.6·10⁴ path steps in the worst case. The old figure was 3,856. The text says these are worst-case bounds and that we didn't implement a faster join.
+
+**Bounds paper (`app_algorithms.tex`):** the state description now gives the S(w) formula, notes that the bound doubles with the closed-chain flag `c`, and notes that it exceeds Bell(w) for w ≤ 18. I couldn't compile this one here, because the VM is missing `algorithm.sty`.
+
+**talk1:**
+- **Part III** is renamed "State Counts and Pathwidth", and the outline item changed to match.
+- **Slide 11** is now "How Many States Can a Frontier Hold?":
+  - the slot-by-slot definition and the formula for S(w);
+  - S_D(w) with pruning, and Pettersson's T_w for cycles;
+  - a table of S_D and S for w = 11–15, labelled with the pw of each G_n;
+  - the growth rate;
+  - a "Not Bell numbers" box with the n = 66 counterexample.
+- **Slide 12:** the count bound is now n·S(pw). Against 2^61 that is a reduction of more than 10⁹ (previously stated as 10¹⁰).
+- **Slide 13:** the FPT function is now S(pw)·poly(pw). The treewidth box uses S(11)² ≈ 3.1·10¹³ against S(14) ≈ 8.4·10⁸.
+- **Smaller fixes:**
+  - the frontier-width slide now says "at most S(|F_i|)";
+  - Competing Approaches says O(S(pw)·n) states;
+  - the Key Insight Cascade says "at most S(pw) states per step… about 5× per unit of pw";
+  - the Part III speaker note now says to point out that the often-quoted Bell bound is false at these widths.
+
+I rebuilt `talk1.pdf` and `talk1_notes.pdf` in `doc/Talks`. Talk2 never used the bound. `state_count_bound.md` now records these fixes.
+
+**Two inconsistencies I left alone:**
+- **§4.1 of the paper** still describes the old key, with the closed-chain counter `c`. The current code doesn't store `c`; it discards those states at once. §2.2 counts the current encoding, so §4.1 should be updated to match. I can do that next.
+- **The treewidth slide** says tw(G_61) ≈ 11–12, but the paper says
+  the heuristic decompositions for n ≥ 57 are wider than the
+  pathwidth. I didn't change either.
+  
+Question
+========
+The beginning of the paper in the subsection (How many states?) is a
+little too abrupt. I think that that part should be moved after the
+details of the dynamic programming recursion.
+
+I would like a part of the paper which works out in detail the
+following:
+
+Bellman, and later Held and Karp gave a dynamic programming solution
+for finding the smallest tour in the travelling salesman problem, in
+which we have a connected graph \(G=(V,E)\) with positive weights
+\(w(e)\) for every edge \(e \in E\), \(w((u,v)) = \infty\) if \((u,v)
+\not \in E\), and for \(u,v \in V\),
+\(d(u,v)\) is the minimal weight of a path from \(u\) to \(v\):
+\[d(u,v) = \min\{\sum_{i=0}^{r-1} w((u_i,u_{i+1})) : u = u_0,\dots,u_r
+= v\}.
+\]
+
+Then their method had states \((S,v)\) where \(S \subset V\), \(v
+\in S\), where \(G[S]\) is the induced subgraph on the subset \(S\).
+
+\[f((S,v)) = \min_{w \in N(v) \cap S} \left( f(S\backslash\{v\}, w) +
+d(v,w) \right)
+\]
+
+and \(f(\{v\},v) = 0\).
+
+The adaptation of this method to counting Hamiltonian paths uses the
+recurrence
+\[f((S,v)) = \sum_{w \in N(v)} f((S \backslash \{v\}, w)).\]
+and
+\(f(\{v\},v) = 1\).
+
+And then the number of Hamiltonian paths is
+\[\frac{1}{2}\sum_{v \in V} f(V,v).\]
+The \(\frac{1}{2}\) comes from the fact that we've counted a path and
+its reverse.
+
+Question: How do we justify this? I would assume that \(f(S,v)\) is
+the number of disjoint unions of paths (since \(G[S]\) may be
+disconnected) so that every vertex in \(G[S]\) is on a unique
+path. So, given that, how do we prove the inductive step?
+
+Given this, we can imagine that we have a large graph whose nodes are
+labeled by pairs \((S,v)\) with a directed edge from
+\((S \backslash \{v\}, w)\) to \((S,v)\) for every \(w \in N(v) \cap
+S\). We define a node as **live** if there is a path in that graph to
+some node labeled with \((V,v)\) for some \(v\). Without loss of
+generality we can restrict ourselves to the subgraph with only live
+nodes. I think that this both motivates using minimal pathwidth, and
+also pruning nodes (such as done by Zhao Hui Du).
+
+Also, what's the specific modification that we need to make to count
+cycles (and not just paths)?
+
+Answer
+======
+Now the main edit.
+
+I've added a new Section 3, "From Held–Karp to the Frontier DP", and moved the "How many states?" paragraph into it, after the recursion is set up. §2.2 now ends with a short sentence pointing ahead to Section 3. The paper compiles cleanly to 28 pages.
+
+**Your inductive step: f(S,v) counts single paths, not disjoint unions.** It is the number of Hamiltonian paths of G[S] that end at v. The proof (Lemma 1) goes like this:
+- Write a path as the sequence of its vertices (u₁,…,u_k), so that {u₁,…,u_k} = S and u_k = v.
+- Deleting v from the end gives a sequence for (S∖{v}, u_{k−1}), with u_{k−1} ∈ N(v) ∩ (S∖{v}).
+- Appending v is the inverse, so this is a bijection, and induction on |S| gives the recursion.
+
+If G[S] is disconnected, f(S,v) = 0. The total is ½ Σ_v f(V,v) because each Hamiltonian path has exactly two vertex sequences, one from each end, and they differ when n ≥ 2. The recursion's sum must run over N(v) ∩ (S∖{v}), not over all of N(v).
+
+**Disjoint unions of paths belong to the frontier DP.** Held–Karp grows each path in its own vertex order, so the state has to name the whole visited set S. The frontier DP instead cuts every Hamiltonian path at the same prefix S_i of a fixed ordering. What lies inside S_i is a disjoint union of paths (isolated vertices included), and Section 3.4 proves this version:
+- **Lemma 5:** every such restriction satisfies two conditions:
+  - every vertex that has left the frontier is used;
+  - every component has an end on the frontier.
+- **Lemma 6:** whether a set of outside edges completes such a forest to a Hamiltonian path depends only on its boundary data. That is, for each frontier vertex: its degree, and which frontier vertex is the other end of its path (or that the other end has already left the frontier).
+- **The count:** H(G) = Σ_β h_i(β)·c_i(β) at every step i, where h_i(β) counts the forests with boundary data β and c_i(β) counts their completions.
+- **The recursion:** a rule taking step i to step i+1, which is exactly what the C code implements.
+
+**Your "live" nodes.** In the Held–Karp state graph, Proposition 3 shows that (S,v) is live exactly when G[(V∖S) ∪ {v}] has a Hamiltonian path starting at v. Deleting the nodes that aren't live leaves the count unchanged. A table that stores only nonzero entries already holds only nodes that can be reached from the start. Deciding liveness exactly is itself a Hamiltonian-path problem, so pruning has to use necessary conditions. The paper gives Held–Karp forms of Du's two tests:
+- the remaining graph is connected;
+- at most one remaining vertex has degree 1 in it.
+
+The same holds in the frontier DP (Section 3.6), where Du's tests are the cheap necessary conditions for liveness.
+
+**Pathwidth.** You're right that this motivates pathwidth, though it comes in through the frontier DP rather than through liveness. Pruning alone doesn't make Held–Karp practical, because its states still name the set S. In the frontier DP, the number of states at step i is at most S(|F_i|), where F_i is the frontier. Minimising the largest frontier over all orderings is exactly the pathwidth. That part is Section 3.5, the relocated "How many states?" paragraph.
+
+**Counting cycles (Section 3.7):**
+- **Held–Karp:** fix a start vertex s, which removes the n rotations of each cycle. Count paths from s with the same recursion; then C(G) = ½ Σ over neighbours v of s of f_s(V,v), for n ≥ 3. The ½ accounts for the two directions.
+- **Frontier DP, two changes:**
+  - a vertex of degree 1 can never leave the frontier, since a cycle has no ends; the states are then exactly Pettersson's border structures, at most T_w of them;
+  - joining the two ends of the same path is allowed, but only at the last step, and only when every other frontier vertex is interior.
+
+  Our code already counts cycles this way in the same pass as paths. Du's tests stay valid for cycles, since a state that can be completed to a cycle has no forced path ends.
+
+**Two corrections to the TSP formula.** Your version, with d(v,w) and w ∈ N(v) ∩ S, mixes two problems:
+- With the graph's own edge weights, the sum runs over neighbours only, and the tours are Hamiltonian cycles of G.
+- With the shortest-path distance d, it solves the metric closure, whose tours may revisit vertices of G; then the minimum must run over all of S∖{v}, not only N(v).
+
+Held–Karp also fixes the start vertex; setting the value to 0 on every singleton gives the shortest Hamiltonian path instead of the shortest tour. The paper now states both points.
+
+§4.1 still describes the old closed-chain counter c, which the current
+code no longer stores. Section 3 matches the current code, so §4.1
+should be brought in line with it; I can do that next.
+
+Question
+========
+Bring section 4.1 in line with section 3.
+
+Answer
+======
+Section 4.1 now matches Section 3, and the paper still compiles cleanly at 28 pages.
+
+**§4.1, "State encoding":**
+- A state is the boundary datum β of Section 3, stored as one entry per frontier vertex. All states at a step list the frontier vertices in the same order.
+- The entries are: 0 (no edge yet), −1 (interior), or a label. Paired ends share a label, so it appears twice; a dangling end's label appears once.
+- Labels are renumbered in order of first appearance, so each datum has exactly one tuple. This is the one-to-one correspondence used for the bound S(w) in §3.5.
+- There is no counter c any more. A chain with no end left on the frontier breaks condition (b), so it is rejected at once before the last step and counted at once at the last step.
+- One closing paragraph covers the C layout: 4 bits per entry, 16 entries in a 64-bit key, so frontiers up to width 15 fit.
+
+**§4.2, now "A subtle correctness bug and its history":** the n = 15 phantom-state bug (11 instead of 1) is now explained as the first version not applying condition (b). Then:
+- the flag c was the first fix;
+- it became redundant once (b) is checked whenever a chain closes, and the current code stores no flag;
+- the flag bits are what limited the old key to 15 entries, which is what broke n = 75. This cross-references the results section, which already says so.
+
+**Knock-on fixes:**
+- **Pruning section:** it used σ for a state and σ_u for an entry, while Section 3 uses σ for the vertex ordering. I renamed these to β and s_u (18 lines). I also replaced "half-external chains" with "dangling ends", the term §3 and §4 now use.
+- **Cross-references:** the three references that point at the
+  encoding now go to the new §4.1 label rather than the section as a
+  whole.
+  
+Question
+========
+A reference point: I thought that if a Chinese name is Zhao Hui Du,
+that Zhao was the family name. If that's the case we should refer to
+him either as Zhao or the full name Zhao Hui Du.
+
+Answer
+======
+I don't think Zhao is his family name. Most likely it's Du, so "Du" is the right short form.
+
+My reasoning:
+
+- **The name parses naturally as given name Zhaohui plus family name Du.** Zhaohui (朝晖, 昭辉 and similar) is a very common Chinese given name, and Du (杜) is a common family name. Read your way, his given name would be "Hui Du", and Du is not a usual second syllable in a given name. Zhao (赵) is also a common family name, so on its face the order is ambiguous; it's the "Hui Du" half that makes that reading unlikely.
+- **He writes it in Western order.** On OEIS and its wiki he appears as "Zhao Hui Du". Chinese contributors writing in English, like Zhi-Wei Sun, usually put the given name first and the family name last.
+- **Unrelated people with the same romanization use that order.** For example, a DBLP author lists as "Zhaohui Du", with the family name last.
+
+This is an inference, not something I found stated. I couldn't find his name in Chinese characters or any page that says outright which part is his family name.
+
+Since you've already contacted him through the OEIS wiki, the simplest way to settle it is to ask him how he wants to be cited.
+
+The paper and talks currently say "Zhao Hui Du" in full at first
+mention, and use "Du's idea" and "Du's tests" after that. If Du is his
+family name, that's correct as it stands. If you'd rather not depend
+on the inference, I can switch every short reference to the full name
+"Zhao Hui Du", which is right either way.
+
+Question
+========
+Could you produce a separate comment annotated version of Zhao Hui
+Du's `path4.cpp` to indicate where he has the algorithm for pruning
+states? I'd like to send it to him, and ask if he also has a write up
+somewhere.
+
+
+Answer
+======
+
+I've made the annotated copy of Zhao Hui Du's `path4.cpp`. It's `path4_annotated.cpp`, sent here and also saved next to the original in `doc/contrib`.
+
+**I only added lines.** Every added line starts with `// [VM]`, and I checked that deleting those lines gives back your copy of `path4.cpp` exactly. The annotated file also compiles and gives the right counts for N = 25 (10) and N = 30 (20). The header gives the md5 of the copy I worked from. I didn't compare it byte for byte with the version in his GitHub repository.
+
+**What the annotations cover:**
+- **Header:** what the program counts (A071983). How it works:
+  - it adds a pseudo-edge between the path's two ends, so it really counts Hamiltonian cycles;
+  - it processes vertices in descending order;
+  - it records path fragments as their end pairs, and degree-2 vertices in a bitmask;
+  - it runs the dynamic program for D levels, then switches to depth-first search.
+
+  A summary of where the pruning is follows.
+- **The pruning, marked where it happens:**
+  - **(P1)** in `makenewis`: a cycle may close only when it is the last fragment and every remaining vertex already has degree 2.
+  - **(P2)** the counting test `cnpair + mbc(x) < x` at every call site, with a note that `2·cnpair + mbc(x) ≤ x−1` would also be sound and sharper.
+  - **(P3)** inside `is_connected`. It defines the remaining graph, which excludes the edge between a fragment's own two ends, then marks three tests:
+    - **(a)** the degree test: a vertex of degree 1 is pruned;
+    - **(b)** the connectivity test;
+    - **(c)** forced edges: an end with only one possible edge is joined at once, and the whole test is re-run on the result.
+- **Our analogue:** the header says our code uses versions of (a) and (b), and credits the idea to his program. Ours allows up to two path ends instead of none, because we don't add a pseudo-edge. It also says we don't use (c).
+
+Here's a possible note to send with it:
+
+> Dear Zhao Hui Du,
+>
+> I've been computing A071983 (Hamiltonian paths in the square-sum graph) with a frontier dynamic program over pathwidth-optimal vertex orderings, and the values now go up to n = 75. Your path4.cpp was very helpful. In particular, pruning states whose remaining graph is disconnected or has a vertex of degree 1 gave us about a 4× speedup at n = 61, and I credit the idea to you in the paper. I've attached a copy of path4.cpp with comments marking where I believe the pruning happens; the code itself is unchanged. Could you tell me whether I've understood it correctly, and whether you have a write-up of the method (or of the values you computed for A071983 and A071984) that I could cite? I'd also like to know how you'd prefer your name to appear in the citation.
+>
+> Best regards,
+> Victor Miller
+
+The last question in the note also settles which part of his name is
+the family name.
+
+Question
+========
+Here is how he gave his name and email. Does that help in determining
+what his family name is? 杜朝晖 <zhaohuidu2016@163.com>
+
+Answer
+======
+Yes, that settles it: his family name is Du.
+
+Written in Chinese, 杜朝晖 puts the family name first:
+- **杜 (Dù)** is the family name, and a common one.
+- **朝晖 (Zhāohuī)** is his given name, meaning "morning sunlight".
+
+So in Chinese order he is Du Zhaohui. "Zhao Hui Du" is the Western order he uses himself, with the given name split into two syllables. His email address, zhaohuidu, follows the same pattern: given name first, then family name.
+
+The paper and talks already treat him this way, so nothing needs to change:
+- The first mention uses his full name, "Zhao Hui Du".
+- After that they say "Du's idea" and "Du's tests".
+- The BibTeX entry `DuPath4` has `author = {Du, Zhao Hui}`, so BibTeX treats Du as the surname and sorts and abbreviates the entry correctly.
+
+If you'd like the Chinese characters in the citation too, the entry
+could read `{Du, Zhao Hui (杜朝晖)}`. That needs a CJK-capable setup
+such as `xeCJK` or `CJKutf8`, so I'd only add it if he asks for it.
+
+Question
+========
+Yes, add that (this is in keeping with the practice of Donald Knuth).
+
+Answer
+======
+No figures; edit in place, then compile in the container which has CJK fonts.
+
+I've added the Chinese characters to the citation. The reference now prints as:
+
+> [6] Zhao Hui Du (杜朝晖), *path4.cpp: counting Hamiltonian paths in the square-sum graph*, C++ program in the emathgroup selectedTopics repository, …
+
+I compiled the paper (28 pages, no errors or undefined references) and checked that the characters render correctly in the bibliography. The entry still sorts under Du.
+
+**What changed:**
+- **`square_sum.bib`:** the `DuPath4` author is now `{{Du\zhparen{杜朝晖}}, Zhao Hui}`. I also added `@preamble{"\providecommand{\zhparen}[1]{}"}` at the top of the file. Any other paper that cites this entry without CJK support then just prints "Du" instead of failing.
+- **`hampath_paper_full.tex`:** loads `CJKutf8` and defines `\zhparen{…}` as " (…)" set in the gbsn (Song) font. The same macro will work for any other Chinese names you add later.
+
+**Building it yourself:** the paper now needs the `CJK` package and the Arphic gbsn font.
+- MacTeX's full installation includes both.
+- With BasicTeX, run `tlmgr install cjk arphic`.
+- The Linux VM I've been using for builds has neither and can't
+  install them. From now on I'll compile this paper in my own
+  workspace, where I installed them.
+  
+Question
+========
+Look at the two files in the main directory `m2pro-run-58.txt` and
+`m3-run-58.txt` They were run with the same `work_model.json` (and you
+can see that the ordering is the same). The m2pro is about 3x than the
+m3. I realize that it has 8 threads instead of 4 and 18GB instead of
+16GB for the m3. I thought that the m3 was supposed to be slightly
+faster. Can you account for the difference?
+
+Answer
+======
+Mostly yes: the M2 Pro runs twice as many threads and has twice the memory bandwidth, which together roughly account for a factor near 3. The M3's faster cores win back only about 15%. One part I can't explain from the logs, and the experiment below would settle it.
+
+**What the logs show.** Both runs use the same ordering and produce the same answer, H(58) = 123092214818.
+- **Run time:** 13.6 s on the M2 Pro versus 41.1 s on the M3.
+- **The slowdown is uniform:** every expensive step is 2.5–3.9× slower on the M3. A steady ratio like that points to throughput, not to one bad step.
+- **No memory pressure:** the largest table has only 5.5 million states. Neither run used external storage, and 16 GB versus 18 GB of RAM plays no part at n = 58.
+
+**What the hardware predicts:**
+- **Threads, about 2×.** The M2 Pro run used 8 worker threads and the M3 run 4. The M3 has 4 performance cores, so 4 threads is right for it. The M2 Pro has 6 or 8 performance cores depending on the model, so all 8 threads were fast cores on the 12-core model.
+- **Per-core speed, about 15% in the M3's favour.** Apple says the M3 performance cores are about 15% faster than the M2's. That's the "slightly faster" you expected, but it applies per core.
+- **Memory bandwidth, the main extra factor.** The base M3 has 100 GB/s and the M2 Pro has 200 GB/s. The sort–merge stage moves every generated state through the radix sort, the run buffers and the merge, so it is limited by memory traffic rather than arithmetic. With 4 threads the M3 is probably already close to its bandwidth limit.
+
+Putting these together, 2× threads divided by 1.15× core speed gives about 1.7×. If the DP is largely bandwidth-limited, the doubled bandwidth plausibly brings the total to about 3×.
+
+**The part I can't explain.** The single-threaded ordering step was also about twice as slow on the M3: 3.0 s versus 1.4 s for the work-model optimisation. Hardware differences don't predict that. Two things could cause it:
+- You built the M3 run with `--cc gcc-16` and the M2 Pro run with Apple clang. The ordering optimiser generates and compiles C code, so its time may include a gcc-16 compile.
+- Something may have slowed the M3 itself: Low Power Mode, other load, or the job being scheduled onto efficiency cores.
+
+The two `machine.yaml` files also differ (`SM_RBUF_SIZE` 32 vs 128, `SM_BB_BUF` 2048 vs 1024, worker cap), though I'd expect those to matter less.
+
+**Two runs would separate the causes:**
+1. Rerun the M3 with Apple clang (drop `--cc`) and check that Low Power Mode is off. If the ordering time falls to about 1.5 s, the compiler or power setting explains the unexplained part.
+2. Run the M2 Pro with `SM_NTHREADS=4` in its `machine.yaml`. At equal thread counts, the remaining M2 Pro / M3 ratio isolates bandwidth against per-core speed.
+
+Also, the M3 has 4 efficiency cores the run doesn't use. Trying 6–8
+threads on it may help somewhat, but if bandwidth is the limit, extra
+threads won't help much.
+
+Question
+========
+It must be the bandwidth. I went back to using the Apple clang and
+changed the threads to 8, but the total time on M3 is now 39.07. Low
+power mode is off.  The M3 is an iMac desktop.
+
+Answer
+======
+That run doesn't quite prove it's bandwidth, because going from 4 to 8 threads on the M3 changes something else too.
+
+**The 8-thread result has two possible explanations.**
+- **Bandwidth:** with 4 threads the M3's memory is already saturated, so more threads can't help. You're right that this would fit.
+- **Mixed core speeds:** the M3 has 4 performance cores and 4 efficiency cores, so 4 of the 8 threads ran on the slower efficiency cores. Our workers each get an equal-sized slice of the table. That balances well when all cores run at the same speed, but here each step waits for the slowest worker. In that case adding threads gains almost nothing even when bandwidth isn't the limit.
+
+Either one would turn 41.1 s into 39.1 s.
+
+**Three checks would separate them:**
+1. **Thread scaling on the M3:** compare 1, 2 and 4 threads. If going from 2 to 4 gives much less than 2×, memory bandwidth is the limit. If 4 threads is nearly twice as fast as 2, the cores are the limit, and the 8-thread run was held back by the efficiency cores.
+2. **Worker imbalance in the 8-thread run:** add `--instrument`. Each step then prints the slowest and average worker compute time. A ratio well above the 1.03–1.19 we see on the Linux machine means the efficiency cores are setting the pace.
+3. **The M2 Pro at 4 threads:** this gives the cleanest single comparison. Same number of fast cores on both machines, so whatever ratio remains is bandwidth against per-core speed.
+
+The ordering times in your new log should also say whether gcc-16 caused the 2× slowdown in the single-threaded step.
+
+If the efficiency cores turn out to be the problem, the fix is to
+split the work into smaller pieces that workers pick up as they
+finish, rather than one fixed slice each. On a machine that mixes fast
+and slow cores it could matter, so it would be worth measuring before
+deciding.
+
+Question
+========
+When I was using 4 cores on the M3 I also got 39 seconds, so the extra
+cores made no difference.
+
+Answer
+======
+That still doesn't settle it, because both explanations predict the same thing here.
+
+- **Bandwidth limit:** if 4 threads already saturate the M3's memory, then 8 threads take the same 39 s.
+- **Waiting on the slow cores:** each worker gets an equal slice of every step. With 8 threads, 4 of the slices run on efficiency cores, and each step lasts until the slowest slice finishes. Suppose an efficiency core runs at about half the speed of a performance core on this code (I haven't measured that). Then a 1/8 slice on an efficiency core takes as long as a 1/4 slice on a performance core, which also gives 39 s.
+
+**The run that decides it is the M3 with 2 threads.**
+- If 2 threads take well under twice the 4-thread time, say 50–60 s, then memory bandwidth is the limit. Extra threads beyond about 2–4 can't help on this machine.
+- If 2 threads take close to 78 s, the M3's performance cores aren't bandwidth-limited at 4 threads. Then the 8-thread run is being held back by the efficiency cores, and giving work to whichever worker is free would let the M3 gain from them.
+
+Your runs also show the compiler mattered only a little: gcc-16 gave
+41 s and Apple clang 39 s at 4 threads. So the compiler doesn't
+explain the 3× gap with the M2 Pro.
+
+Question
+========
+Running with 2 cores took 53.186 seconds, only 50% longer than 4
+cores.
+
+Answer
+======
+That 2-thread run shows the M3 stops scaling early, but it can't yet tell us why. There are two explanations, and the instrumented run below separates them.
+
+**What the numbers say.** Times were 53.2 s with 2 threads, 39 s with 4, and 39 s with 8.
+- Going from 2 to 4 threads gave 1.36×, against an ideal of 2×.
+- Going from 4 to 8 gave nothing.
+
+**Two explanations fit equally well:**
+
+1. **A serial part.** Suppose the time is T(k) = s + p/k, where s is work done by one thread and p is work split across k threads. Fitting the 2- and 4-thread times gives s ≈ 25 s and p ≈ 57 s.
+   - That predicts about 32 s with 8 threads. The extra slowness of the efficiency cores would absorb the difference, which fits the 39 s you saw.
+   - There is an obvious candidate for s. Merges run single-threaded until a table reaches `SM_PAR_MERGE_THRESH` = 50 million states. At n = 58 the largest table is 5.5 million, so every merge in this run is sequential.
+2. **Bandwidth saturation.** The parallel phases may already be close to the M3's 100 GB/s with 2–4 threads.
+
+The two can combine, and the 3× gap with the M2 Pro suggests they do:
+- With s ≈ 25 s on the M3, the M2 Pro's whole run of 13.6 s means its sequential part is at least about 2× faster.
+- Its performance cores are only about 15% faster per core, so that serial part can't be compute-bound.
+- A sequential merge streams through memory, so the M2 Pro's higher bandwidth would show up there even with one thread.
+
+**Telling them apart.** Run n = 58 once on the M3 with `--instrument` and 4 threads. Each step then reports:
+- `compute` (generation and sort, parallel);
+- `merge_runs(seq)`;
+- `par_merge`.
+
+Summing the `merge_runs(seq)` times gives s directly, without the fit. A 1-thread run would add a third data point to check the model.
+
+**If the sequential merge turns out to be large, there's a cheap fix.** Lower `SM_PAR_MERGE_THRESH` in `machine.yaml`, to something like 1 million, so mid-sized tables merge in parallel too. It's just a setting, so you can try it before we change any code. It would help every machine at small and medium n, the M2 Pro included.
+
+Question
+========
+Look at `m3-instrumented-58.txt`
+
+Answer
+======
+The instrumented run rules out the sequential merge I suspected. Almost all the time is in the parallel generation phase, which is evenly balanced across threads and still scales poorly.
+
+**Where the 39 s go** (summed over steps, 4 threads):
+
+| phase | time | share |
+|---|---|---|
+| generation, slowest worker | 27.5 s | 70% |
+| flush (sort of worker buffers), slowest worker | 3.7 s | 9% |
+| `par_merge` | 4.1 s | 11% |
+| RAM merge (`T=1`) | 4.1 s | 11% |
+| `merge_runs(seq)` | 0 | 0 |
+
+Corrections to my last two messages:
+- **Sequential merge:** the `merge_runs(seq)` step is zero throughout. The only stage that looks single-threaded is the RAM merge, at about 4 s. The 25 s serial part I fitted from the 2- and 4-thread times doesn't exist.
+- **Uneven workers:** ruled out. Slowest and average worker times differ by about 1% in every step, so no thread is holding the others back.
+- **Memory bandwidth:** unlikely. The tables are small: 5.5M states at most, and peak memory is 0.62 GB. The step that dominates (step 42) handles 5.47M input states. Each worker spends about 5 µs of compute per input state, and writes about 1 GB in total over 6.7 s. That is far below 100 GB/s, so the generation phase looks compute-bound, not bandwidth-bound.
+
+**What's left unexplained.** Generation is about 70% of the run, it's perfectly balanced and it isn't streaming much memory. Yet doubling the threads from 2 to 4 gave only 1.36× overall. That only works out if each thread does less work per second with 4 threads running than with 2. The cause could be:
+- shared L2 cache or memory-latency contention on the M3's performance cluster;
+- the cores clocking down with more of them active;
+- threads moving onto the efficiency cores.
+
+The M2 Pro looks better per thread as well. Assuming its time divides the same way, its 8 threads use about 76 thread-seconds of generation, against about 110 on the M3, even though its cores are rated slower. That is an estimate; we have no instrumented M2 Pro run to confirm it.
+
+**To pin it down,** run the same n = 58 command with `--instrument` four times:
+- on the M3 with 1 thread and with 2 threads;
+- on the M2 Pro with 4 threads and with 8 threads.
+
+Then the slowest-worker generation time × threads, per input state, gives each machine's cost per thread directly:
+- **Flat across thread counts on each machine:** the cores scale normally, and the M3 is simply slower per thread on this code. A profile of the generation loop would then show why.
+- **Rising with thread count, on the M3 especially:** that is
+  contention for something shared on the chip, and we can measure
+  what.
+  
+Question
+========
+In `data/m3pro` are logs from runs on an m3pro/18GB. If you notice,
+n=68 was faster than n=64,65,66,67. This emphasizes what we noted
+previously: our `work_model.json` and the secondary optimization is
+not doing the best job of minimizing states.
+
+Answer
+======
+The logs back up your point: the model's ranking of n = 63–68 doesn't match what the runs actually cost. On their own, though, they don't prove it chose a bad ordering for any one n.
+
+| n | model value | total states | peak table | DP time | time per state |
+|---|---|---|---|---|---|
+| 63 | 155.4 | 3.27e9 | 1.76e8 | 599 s | 183 ns |
+| 64 | 160.6 | **4.65e9** | 2.24e8 | **867 s** | 187 ns |
+| 65 | 165.5 | 2.94e9 | 2.79e8 | 670 s | 228 ns |
+| 66 | 170.5 | 3.99e9 | 2.37e8 | 811 s | 203 ns |
+| 67 | 175.8 | 3.39e9 | 2.82e8 | 813 s | 240 ns |
+| 68 | 181.0 | 3.20e9 | 2.84e8 | 715 s | 223 ns |
+
+All six have pathwidth 14.
+
+**What the table shows:**
+- **The model value just climbs with n**, about 5 per step. The real cost doesn't: n = 64 needed 45% more states than n = 65. So the model value mostly tracks n and says very little about which orderings are cheap.
+- **Time follows total states, with a second factor.** Time per state rises from 183 to 240 ns as the peak table grows. On 18 GB, a bigger peak means more memory pressure and some spilling. So the real cost depends on the peak as well as the total, and the current cost function has no peak term.
+
+**The caveat:** G_n changes with n, so n = 68 could simply be an easier graph than n = 64. To show the secondary optimization picks badly, we need orderings compared at the same n. We have some evidence of that already:
+- At n = 75, the V7 optimum needed 24% fewer states than the work-model optimum.
+- For 50 ≤ n ≤ 56, total states across optimal orderings varied by 1.4–3.0×.
+
+**How to settle it at the sizes that matter:**
+1. **Measure the spread at n = 64.** The `ordering_study.py` driver runs the work, V7 and V2 optima plus samples from the DAG at one n. Running it at n = 64 would tell us how much the current choice leaves on the table. It's about 15 minutes per ordering on this laptop.
+2. **Fit a cost model to states instead of time.** Every log now records `states_in` and `states_out` at each step, along with the step's features: number of back edges, eliminations, frontier change. That's thousands of steps from n = 55–75 across four machines. If we fit the per-step growth factor out/in to those step-local features, the Pareto-label optimizer can minimize predicted total states exactly over the DAG, plus a term for the peak. That separates "which ordering produces fewer states" from "how fast this machine processes a state", which are mixed together in the current time-fitted model.
+
+My suggestion is to do (2) and check it against (1). I'd write the
+design note first, as with the earlier changes. Shall I start it?
+
+Question
+========
+Do (2) and then check against (1). Write the design note first. Right
+now I'm running the ordering_study on the m3pro/18GB. It's only
+through n=59, but I'd say that opt-v2, v2-rank2 and v2-rank3 are
+winning buy a very large margin. Do you want me to give you the
+generated json's for the ordering?
+
+Answer
+======
+The design note is in `doc/state_model_design.md`. Yes, please send the ordering-study results, and send the whole `data/ordering_study` directory rather than just the candidate JSONs.
+
+**What to send.** The directory should hold two kinds of file:
+- `cands_<n>.json`: the fixed candidate orderings for each n.
+- The per-run JSONs under `data/ordering_study/<host>/`. These are the ones I need most.
+
+Each run record has the step table (`states_in`, `states_out` after pruning, `n_back`, frontier) for one ordering. That's what the refit trains on. It's also how I'll check ranking within one n, which is what the current model gets wrong. Copy what's finished so far and send the rest when the study ends. The tool skips completed runs, so the copy won't interfere with the run.
+
+**What the note diagnoses about the current `work_model.json`:**
+- **Unrepresentative training data.** It was fitted on 407 steps from 9 runs, all at n = 60. Those runs used the old code: unpruned, with the closed-chain flag. Its "leave-one-n-out" r² equals its in-sample r², because there was only one n to leave out.
+- **A feature that isn't structural.** It includes `step/(n−1)`, which describes where a step falls in the run, not what the step does.
+- **An out-of-date objective.** It weights each step by 2^{n_back}, but the DP now enumerates only 1 + n_back + C(n_back, 2) masks per state.
+- **No term for the peak table.**
+
+V2 has no fitted parameters at all, so V2 winning suggests the fitted model is doing worse than no model.
+
+**The plan in the note:**
+1. **Refit on current data.** Use only pruned runs from the current code, the ordering-study runs above all. Drop the position feature. Fit by least squares, weighted by `states_in` and penalised (ridge).
+2. **Validate on ranking.** Judge the fit by how well it ranks orderings at the same n (Spearman ρ, and regret against the best measured candidate), refitting without each n before testing on it.
+3. **Optimise total states.** Add `--cost states`, which minimises predicted total states exactly over the DAG within the optimiser's existing interface. A peak term would need an extension to the optimiser, so it's deferred unless the data show the peak matters separately from the total.
+4. **Decide the default.** The new model becomes the default only if it beats V2 on both median and worst-case regret out of sample. Otherwise V2 becomes the default.
+5. **Check against the study (your item 1).** Two parts:
+   - rank the existing candidates by each model, which needs no new runs;
+   - run the new model's own optimum at each n from 58 to 64. That's about 15 minutes per n at the top of the range on the M3 Pro.
+
+Once your files arrive I'll start on steps 1 and 2.
+
+
+

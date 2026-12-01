@@ -19,6 +19,9 @@
 \usepackage{enumitem}
 \usepackage{array}
 \usepackage{multirow}
+\usepackage{CJKutf8}
+% Chinese names in the bibliography, after Knuth's practice: Du~(\zhparen{...})
+\newcommand{\zhparen}[1]{ (\begin{CJK}{UTF8}{gbsn}#1\end{CJK})}
 
 % -------------------------------------------------------
 % Theorem environments
@@ -115,6 +118,10 @@ adjacent pair sums to a perfect square).
 Counting its Hamiltonian paths exactly is computationally hard in general — the
 problem is \#P-complete — but for specific sparse graph families the structure
 of the graph can be exploited.
+The tool we use is the frontier (or border) dynamic program along a vertex
+ordering of small width, which Pettersson~\cite{Pettersson} set out for
+counting Hamiltonian cycles, with the pathwidth as the governing parameter
+(Section~\ref{sec:frontier}).
 
 Our starting point was an existing implementation that used the
 \texttt{graphillion} library~\cite{graphillion} (which represents sets of
@@ -127,6 +134,10 @@ of RAM.
 The rest of this paper is organised as follows.
 Section~\ref{sec:background} establishes background on frontier DPs and
 pathwidth.
+Section~\ref{sec:hk} derives the frontier DP from the Bellman--Held--Karp
+recursion, proves it correct, bounds its number of states, explains where
+pathwidth and pruning enter, and gives the change needed to count
+Hamiltonian cycles.
 Section~\ref{sec:induction} addresses a proposed inductive counting approach
 and shows why the frontier DP subsumes it.
 Sections~\ref{sec:dp}--\ref{sec:memory} describe the sequence of
@@ -178,14 +189,34 @@ the \emph{frontier width} at step~$i$ is
 \]
 and $\pw(G) = \min_\sigma \max_i f_i(\sigma)$.
 
-The frontier DP processes vertices in the order $\sigma$.
-At each step it maintains a table of \emph{states} describing which vertices
-are active (the \emph{frontier}), how the selected edges partition them into
-path segments, and a count of how many orderings of edges lead to each partition.
-The number of distinct canonical states at any step is at most $\Bell(w)$,
-the $w$-th Bell number, where $w$ is the current frontier width.
-Since Bell numbers grow super-exponentially, minimising the maximum frontier
-width (i.e.\ finding the pathwidth ordering) is critical.
+The frontier DP processes the vertices in the order $\sigma$ and keeps, at
+each step, a table of \emph{states}: the ways a partial solution can meet the
+current frontier, each with a count.
+Section~\ref{sec:hk} derives it from the Bellman--Held--Karp recursion and
+shows that the number of states is governed by the frontier width, so an
+ordering that minimises $\max_i f_i(\sigma)$, a pathwidth ordering, is
+critical.
+
+This method is not new.
+Pettersson~\cite{Pettersson} laid it out for counting Hamiltonian cycles in
+arbitrary graphs: the vertices are processed in a fixed order, a partial cycle
+is summarised by its \emph{border structure} (a partition of part of the
+border, the processed vertices with unprocessed neighbours, into parts of
+size one or two), and only a counter per border structure is kept.
+He identified the maximum border size of the ordering as the quantity to
+minimise, and noted that its minimum is the vertex separation number, that
+is, the pathwidth.
+He also gave exact counts of the possible border structures, computed the
+counters modulo several small prime powers with reconstruction by the Chinese
+remainder theorem, found that memory rather than time was the binding
+constraint, and noted that the method adapts to Hamiltonian paths.
+His graphs (square, king's, triangular and three-dimensional grids) have
+natural orderings, and he used fixed lexicographic-type orders rather than an
+algorithm for an optimal one.
+$\Gn$ has no such geometry, so finding an optimal ordering, and choosing well
+among the many optimal ones (Sections~\ref{sec:ordering}, \ref{sec:ordering2}
+and~\ref{sec:kpw}), is a large part of the work here.
+We found Pettersson's paper only after the DP had been developed.
 
 \subsection{MaxSAT pathwidth ordering}
 \label{sec:ordering}
@@ -200,6 +231,331 @@ input to the frontier DP.
 For the graphs we study, typical values are $\pw(G_{57}) = 11$ and
 $\pw(G_{59}) = 13$.
 The MaxSAT solver requires $20$--$500$~seconds depending on~$n$.
+
+% -------------------------------------------------------
+\section{From Held--Karp to the Frontier DP}
+\label{sec:hk}
+% -------------------------------------------------------
+
+This section derives the frontier DP from the classical recursion of
+Bellman~\cite{Bellman} and Held and Karp~\cite{HeldKarp}, proves it correct,
+bounds its number of states, and shows where pathwidth and pruning enter.
+Throughout, $G=(V,E)$ is a simple undirected graph with $n=|V|\ge2$, $N(v)$ is
+the set of neighbours of~$v$, and $G[S]$ is the subgraph induced by
+$S\subseteq V$.
+A \emph{Hamiltonian path} of~$G[S]$ is a path whose vertex set is~$S$; we count
+undirected paths unless we say otherwise.
+
+\subsection{The Bellman--Held--Karp recursion}
+
+For the travelling salesman problem, give each edge a weight $w(e)>0$ and set
+$w(u,v)=\infty$ for $uv\notin E$.
+Fix a start vertex~$s$.
+For $s\in S\subseteq V$ and $v\in S$, let $g(S,v)$ be the least weight of a
+path from $s$ to~$v$ whose vertex set is exactly~$S$.
+Then $g(\{s\},s)=0$ and, for $|S|\ge2$ and $v\ne s$,
+\[
+  g(S,v)=\min_{u\in S\setminus\{v\}}\bigl(g(S\setminus\{v\},u)+w(u,v)\bigr),
+\]
+and the shortest tour has weight $\min_{v\ne s}\bigl(g(V,v)+w(v,s)\bigr)$.
+Terms with $u\notin N(v)$ are infinite, so the minimum may be taken over
+$u\in N(v)\cap(S\setminus\{v\})$.
+If $w(u,v)$ is replaced by the shortest-path distance $d(u,v)$ in~$G$, the same
+recursion solves the problem on the metric closure, whose tours are closed
+walks of~$G$ that may revisit vertices; then $u$ must range over all of
+$S\setminus\{v\}$, not only over $N(v)$.
+Setting $g(\{v\},v)=0$ for every~$v$ (no fixed start) gives the shortest
+Hamiltonian path instead.
+The table has $O(2^n n)$ entries and the recursion takes $O(2^n n^2)$ time.
+
+\subsection{Counting Hamiltonian paths}
+
+Replacing $(\min,+)$ by $(+,\times)$ and every edge weight by~$1$ gives
+\[
+  f(\{v\},v)=1,\qquad
+  f(S,v)=\sum_{u\in N(v)\cap(S\setminus\{v\})} f(S\setminus\{v\},u)
+  \quad(|S|\ge2).
+\]
+
+\begin{lemma}\label{lem:hk}
+$f(S,v)$ is the number of sequences $(u_1,\dots,u_k)$ of distinct
+vertices such that $\{u_1,\dots,u_k\}=S$, $u_k=v$, and $u_ju_{j+1}\in E$
+for $1\le j<k$;
+that is, the number of Hamiltonian paths of $G[S]$ ending at~$v$, each
+directed away from its other end.
+\end{lemma}
+
+\begin{proof}
+Let $\mathcal P(S,v)$ be the set of such sequences.
+For $|S|=1$, $\mathcal P(\{v\},v)=\{(v)\}$.
+For $|S|=k\ge2$, deleting the last entry maps $(u_1,\dots,u_k)\in\mathcal P(S,v)$
+to $(u_1,\dots,u_{k-1})\in\mathcal P(S\setminus\{v\},u_{k-1})$ with
+$u_{k-1}\in N(v)\cap(S\setminus\{v\})$.
+Appending~$v$ is the inverse, because $v\notin S\setminus\{v\}$ keeps the
+entries distinct and $u_{k-1}v\in E$.
+So $|\mathcal P(S,v)|=\sum_{u\in N(v)\cap(S\setminus\{v\})}
+|\mathcal P(S\setminus\{v\},u)|$, the same recursion and initial values as~$f$,
+and $f=|\mathcal P|$ by induction on~$|S|$.
+\end{proof}
+
+So $f(S,v)$ counts single paths, not unions of paths: if $G[S]$ is
+disconnected then $f(S,v)=0$.
+Disjoint unions of paths appear in the frontier DP below, not here.
+
+\begin{corollary}
+The number of Hamiltonian paths of~$G$ is
+$H(G)=\frac12\sum_{v\in V}f(V,v)$.
+\end{corollary}
+
+\begin{proof}
+By Lemma~\ref{lem:hk}, $\sum_v f(V,v)$ counts sequences $(u_1,\dots,u_n)$
+listing a Hamiltonian path in order.
+Each Hamiltonian path has exactly two such listings, one from each end, and
+they differ because $n\ge2$.
+\end{proof}
+
+\subsection{Live states}
+
+Consider the directed graph~$\mathcal D$ whose nodes are the pairs $(S,v)$ with
+$v\in S$, with an arc from $(S\setminus\{v\},u)$ to $(S,v)$ for each
+$u\in N(v)\cap(S\setminus\{v\})$.
+Then $f(S,v)$ is the number of directed paths in~$\mathcal D$ from the sources
+$(\{u\},u)$ to $(S,v)$.
+Call $(S,v)$ \emph{reachable} if $f(S,v)>0$, and \emph{live} if $\mathcal D$
+has a directed path from $(S,v)$ to some $(V,u)$.
+
+\begin{proposition}\label{prop:hk-live}
+For $S\ne V$, the node $(S,v)$ is live if and only if
+$G[(V\setminus S)\cup\{v\}]$ has a Hamiltonian path starting at~$v$.
+Deleting every node that is not live from~$\mathcal D$ leaves
+$\sum_v f(V,v)$, and hence $H(G)$, unchanged.
+\end{proposition}
+
+\begin{proof}
+A directed path $(S,v)=(S_k,u_k)\to(S_{k+1},u_{k+1})\to\cdots\to(V,u_n)$ adds
+the vertices $u_{k+1},\dots,u_n$ of $V\setminus S$ one at a time, each adjacent
+to the one before; so $(v,u_{k+1},\dots,u_n)$ is a Hamiltonian path of
+$G[(V\setminus S)\cup\{v\}]$ starting at~$v$, and conversely.
+Every node on a path from a source to some $(V,u)$ is live, so the paths
+counted by $\sum_v f(V,v)$ avoid every node that is not live.
+\end{proof}
+
+A table that stores only nonzero entries never holds an unreachable node.
+Removing the reachable nodes that are not live is \emph{pruning}.
+Deciding liveness exactly is itself a Hamiltonian path problem, so a practical
+pruning rule can only use necessary conditions.
+Two such conditions for $G'=G[(V\setminus S)\cup\{v\}]$, $S\ne V$, are:
+(C)~$G'$ is connected; (D)~at most one vertex of $V\setminus S$ has degree
+at most one in~$G'$, and none has degree~$0$.
+(A Hamiltonian path of~$G'$ starting at~$v$ has exactly one other end, and a
+vertex of degree~$1$ in~$G'$ must be an end.)
+These are the Held--Karp forms of the tests of Section~\ref{sec:prune}.
+
+Pruning does not make the Held--Karp DP practical: a state still names the
+whole set~$S$ of vertices already visited, because the path grows along its
+own vertex order, which differs from path to path.
+The frontier DP removes~$S$ from the state.
+
+\subsection{Forgetting the set: prefixes of a fixed ordering}
+
+Fix an ordering $\sigma=(v_1,\dots,v_n)$, let $S_i=\{v_1,\dots,v_i\}$, and let
+\[
+  F_i=\{u\in S_i : N(u)\not\subseteq S_i\}
+\]
+be the \emph{frontier}, so $|F_i|=f_i(\sigma)$.
+Note that $N(v_{i+1})\cap S_i\subseteq F_i$.
+Instead of following a Hamiltonian path~$H$ along its own order, intersect it
+with the fixed prefix: $L=H\cap E(G[S_i])$, the edges of~$H$ with both ends
+in~$S_i$.
+$L$ is a \emph{linear forest} spanning~$S_i$: a disjoint union of paths,
+isolated vertices included.
+
+\begin{definition}
+For $1\le i<n$, a linear forest $L\subseteq E(G[S_i])$ spanning $S_i$ is
+\emph{good} if
+(a)~every vertex of $S_i\setminus F_i$ has degree at least~$1$ in~$L$, and
+(b)~every component of~$L$ has an end in~$F_i$ (an isolated vertex is its own
+end).
+Its \emph{boundary datum} $\beta(L)$ assigns to each $u\in F_i$ its degree
+$\deg_L(u)\in\{0,1,2\}$ and, if $\deg_L(u)=1$, the other end of the component
+of~$u$ when that end lies in~$F_i$ (the two ends are \emph{paired}), or the
+mark \emph{dangling} when it lies in $S_i\setminus F_i$.
+\end{definition}
+
+\begin{lemma}\label{lem:restrict}
+If $H$ is a Hamiltonian path of~$G$ and $1\le i<n$, then $H\cap E(G[S_i])$ is
+good.
+\end{lemma}
+
+\begin{proof}
+Let $L=H\cap E(G[S_i])$.
+(a)~A vertex $u\in S_i\setminus F_i$ has all its neighbours in~$S_i$, so all
+its $H$-edges lie in~$L$, and $\deg_H(u)\ge1$ because $n\ge2$.
+(b)~Let $P$ be a component of~$L$.
+Since $i<n$ and $H$ is connected, some edge $xy$ of~$H$ has $x\in P$ and
+$y\notin P$.
+If $y\in S_i$ then $xy\in L$, which contradicts that $P$ is a component; so
+$y\notin S_i$, hence $x\in F_i$, and $\deg_L(x)<\deg_H(x)\le2$, so $x$ is an
+end of~$P$.
+\end{proof}
+
+\begin{lemma}\label{lem:datum}
+Let $L,L'$ be good with $\beta(L)=\beta(L')$ and let $K$ be a set of edges of
+$G$ not in $E(G[S_i])$.
+Then $L\cup K$ is a Hamiltonian path of~$G$ if and only if $L'\cup K$ is.
+\end{lemma}
+
+\begin{proof}
+Each edge of~$K$ with an end $x\in S_i$ has its other end outside~$S_i$, so
+$x\in F_i$.
+Hence every vertex has the same degree in $L\cup K$ as in $L'\cup K$, except
+the vertices of $S_i\setminus F_i$, whose degree is $1$ or $2$ in both.
+A spanning subgraph is a Hamiltonian path if and only if its maximum degree is
+at most~$2$, it is connected, and it has $n-1$ edges.
+The degree condition is therefore the same for both.
+The number of components of a good forest is the number of pairs, of
+dangling ends and of frontier vertices of degree~$0$, all read off~$\beta$; so
+$|L|=|S_i|-\#\text{components}=|L'|$.
+For connectivity, contract each component of $L$ to a single node.
+If the degree condition holds, every edge of~$K$ meets~$S_i$ only at an end of
+degree at most~$1$, and the component containing such an end is determined
+by~$\beta$ (its partner if paired, itself otherwise).
+So the contracted graphs of $L\cup K$ and $L'\cup K$ are isomorphic, and every
+vertex of~$S_i$ lies in some component.
+\end{proof}
+
+Let $h_i(\beta)$ be the number of good forests on~$S_i$ with datum~$\beta$, and
+let $c_i(\beta)$ be the number of edge sets~$K$ that complete one (hence, by
+Lemma~\ref{lem:datum}, every) such forest to a Hamiltonian path.
+By Lemmas~\ref{lem:restrict} and~\ref{lem:datum}, $H\mapsto(H\cap E(G[S_i]),
+H\setminus E(G[S_i]))$ is a bijection, so
+\[
+  H(G)=\sum_\beta h_i(\beta)\,c_i(\beta)\qquad\text{for every }1\le i<n.
+\]
+
+\paragraph{The recursion.}
+If $L'$ is good on~$S_{i+1}$ (with $i+1<n$), its restriction
+$L=L'\cap E(G[S_i])$ is good on~$S_i$.
+Indeed, a vertex of $S_i\setminus F_i$ has all its neighbours in~$S_i$, so its
+degree is the same in $L$ and~$L'$.
+Let $P$ be a component of~$L$ and $P'$ the component of~$L'$ containing it.
+If $P'=P$, then $P$ has an end in~$F_{i+1}$; it is not $v_{i+1}$, and
+$F_{i+1}\setminus\{v_{i+1}\}\subseteq F_i$.
+Otherwise some edge of~$L'$ leaves~$P$; it is not in $E(G[S_i])$, so it joins a
+vertex $x$ of~$P$ to~$v_{i+1}$; then $x\in F_i$ and $\deg_L(x)<\deg_{L'}(x)\le2$,
+so $x$ is an end of~$P$.
+So the good forests on $S_{i+1}$ are exactly the sets $L\cup B$ with $L$ good
+on~$S_i$, $B$ a set of edges from $v_{i+1}$ to $N(v_{i+1})\cap S_i\subseteq
+F_i$, and $L\cup B$ good, and $L$ is recovered from $L\cup B$.
+Whether $L\cup B$ is good, and its datum, depend only on $(\beta(L),B)$,
+by the argument of Lemma~\ref{lem:datum}.
+So
+\[
+  h_{i+1}(\beta')=\sum_{(\beta,B)\,:\,\beta\cdot B=\beta'} h_i(\beta),
+\]
+where $\beta\cdot B$ is computed as follows.
+Give $v_{i+1}$ degree~$0$.
+Add the edges of~$B$, rejecting a vertex of degree more than~$2$ and an edge
+joining the two ends of one component, which would close a cycle.
+Then remove the vertices of $(F_i\cup\{v_{i+1}\})\setminus F_{i+1}$: a removed
+vertex of degree~$0$ violates~(a) and is rejected; when a removed vertex is an
+end, its partner (if paired) becomes dangling, and if it was itself dangling
+its component has no end left on the frontier, which violates~(b), so the
+result is rejected unless $i+1=n$ and it is the only component, in which case
+it is a Hamiltonian path and is counted.
+Interior vertices are simply removed.
+Section~\ref{sec:encoding} encodes $\beta$ with one slot per frontier vertex
+($0$, $-1$ for interior, or a label shared by paired ends or held alone by a
+dangling end).
+
+\subsection{How many states?}
+\label{sec:states}
+
+A boundary datum is exactly a matching on some frontier vertices (the paired
+ends) together with one of three values (degree~$0$, interior, dangling end)
+on each other frontier vertex.
+So at most
+\[
+  S(w) = \sum_{j\ge0} \binom{w}{2j}(2j-1)!!\,3^{w-2j}
+\]
+data are possible on a frontier of width~$w$; the exponential generating
+function is $e^{3x+x^2/2}$.
+The component of a dangling end has its other end in $S_i\setminus F_i$, where
+the degree is already final, so that vertex is an end of any completed path.
+Hence a live state has at most two dangling ends; pruning
+(Section~\ref{sec:prune}) enforces this, which gives
+\[
+  S_D(w) = T_w + w\,T_{w-1} + \tbinom{w}{2}\,T_{w-2},
+  \qquad
+  T_w = \sum_{j\ge0}\binom{w}{2j}(2j-1)!!\,2^{w-2j},
+\]
+where $T_w$, with $T_w = 2T_{w-1} + (w-1)T_{w-2}$, is Pettersson's count of
+border structures for Hamiltonian cycles, which have no ends~\cite{Pettersson}.
+For $w=14$: $T_{14}\approx5.4\cdot10^7$, $S_D(14)\approx4.3\cdot10^8$ and
+$S(14)\approx8.4\cdot10^8$.
+At these widths each extra unit of width multiplies $S$ by about $5.5$
+($S_D$ by about $5.1$); asymptotically $\log S(w)\sim\frac{w}{2}\log w$, so
+the growth is superexponential.
+The Bell number $\Bell(w)$, often quoted for connectivity states, is
+\emph{not} a bound here: $S(w)>\Bell(w)$ for $w\le18$ and
+$S_D(w)>\Bell(w)$ for $w\le16$, and the DP really does store more:
+after pruning, the largest table for $n=66$ ($w=14$) has
+$2.37\cdot10^8>\Bell(14)\approx1.91\cdot10^8$ states.
+The bounds are proved; how full the tables are is empirical: at the peak
+steps of $n=66$ and $n=75$ the pruned tables hold about $55\%$ of $S_D(w)$.
+
+The total number of states is therefore at most
+$\sum_i S(f_i(\sigma))\le n\,S\bigl(\max_i f_i(\sigma)\bigr)$.
+The minimum of $\max_i f_i(\sigma)$ over all orderings is the vertex
+separation number, which equals the pathwidth~\cite{Kinnersley}.
+This is why the ordering is chosen to have width $\pw(G)$, and then, among
+such orderings, to minimise a secondary cost
+(Sections~\ref{sec:ordering2} and~\ref{sec:kpw}).
+
+\subsection{Live states and pruning in the frontier DP}
+
+As in Proposition~\ref{prop:hk-live}, call a state $\beta$ at step~$i$
+\emph{live} if $c_i(\beta)>0$.
+Only live states contribute to $H(G)=\sum_\beta h_i(\beta)c_i(\beta)$, and the
+restriction of every Hamiltonian path is live at every step, so states that
+are not live may be dropped without changing the count.
+Conditions (a) and (b) are the simplest such tests and are built into the
+recursion.
+Deciding liveness exactly is again a Hamiltonian path problem; the tests of
+Zhao Hui Du (Section~\ref{sec:prune}) are further necessary conditions,
+cheap enough to apply to every state.
+
+\subsection{Counting Hamiltonian cycles}
+\label{sec:cycles}
+
+\paragraph{Held--Karp.}
+A start vertex must now be fixed, otherwise each cycle is counted once for
+each of its $n$ rotations and $2$ directions.
+Fix~$s$, set $f_s(\{s\},s)=1$, and apply the recursion of~$f$ to the sets
+$S\ni s$, with $f_s(T,s)=0$ for $|T|\ge2$.
+As in Lemma~\ref{lem:hk}, $f_s(S,v)$ counts the Hamiltonian paths of~$G[S]$
+from $s$ to~$v$.
+For $n\ge3$ the number of Hamiltonian cycles is
+\[
+  C(G)=\frac12\sum_{v\in N(s)} f_s(V,v):
+\]
+a Hamiltonian path from $s$ to a neighbour $v$ of~$s$ closes, with the edge
+$vs$, to a Hamiltonian cycle, and each Hamiltonian cycle arises from exactly
+two such paths, one for each direction, which differ because $n\ge3$.
+
+\paragraph{Frontier DP.}
+A Hamiltonian cycle has no ends, so two rules change.
+First, a removed vertex of degree~$1$ is always rejected instead of making
+its partner dangling; there are no dangling ends, the data are Pettersson's
+border structures, and there are at most $T_w$ of them.
+Second, an edge joining the two ends of one component is allowed at the last
+step, if every other frontier vertex is interior; the result is a
+Hamiltonian cycle and is counted.
+Our implementation counts cycles in the same pass as paths: it counts the
+closures of the second kind, which can only come from states that never had
+a dangling end.
+Du's tests remain valid for cycles: a state that can be completed to a
+Hamiltonian cycle has a connected remaining graph and no forced path ends.
 
 % -------------------------------------------------------
 \section{Why an Inductive Approach Is Equivalent to the Frontier DP}
@@ -224,8 +580,9 @@ The induction does not close.
 The frontier DP is exactly a systematic implementation of the above induction.
 The DP state at any step encodes all possible $k$-path covers of the vertices
 introduced so far (for any $k \ge 1$), canonically.
-The minimum number of distinct covers at any step, over all vertex orderings,
-is bounded by $\Bell(\pw(G))$.
+Under a pathwidth-optimal ordering, the number of distinct covers at any step
+is at most $S(\pw(G))$ (Section~\ref{sec:states}), and at most
+$S_D(\pw(G))$ after pruning.
 \end{observation}
 
 % -------------------------------------------------------
@@ -234,36 +591,55 @@ is bounded by $\Bell(\pw(G))$.
 % -------------------------------------------------------
 
 \subsection{State encoding}
+\label{sec:encoding}
 
-Each state is a tuple $(\sigma_0,\ldots,\sigma_{w-1}, c)$ where:
+A state is the boundary datum~$\beta$ of Section~\ref{sec:hk}, stored as a
+tuple $(s_0,\ldots,s_{w-1})$ with one entry per frontier vertex, $w=|F_i|$.
+The frontier vertices are listed in the same order for every state at a
+given step, so the tuple need not name them.
+The entry for a frontier vertex~$u$ is
 \begin{itemize}[nosep]
-  \item $w$ is the current frontier size;
-  \item $\sigma_i \in \{-1, 0, 1, 2, \ldots\}$ encodes the connectivity of
-        the $i$-th frontier vertex: $0$ = unvisited; $L > 0$ = endpoint of
-        partial path-segment~$L$; $-1$ = interior (degree 2, cannot take more edges);
-  \item $c \in \{0,1\}$ counts \emph{closed chains} — path segments both of
-        whose endpoints have left the frontier.
+  \item $0$ if $\deg_L(u)=0$;
+  \item $-1$ if $\deg_L(u)=2$ ($u$ is interior and takes no more edges);
+  \item a label $L>0$ if $u$ is an end of a path segment.
+        Paired ends carry the same label, which then occurs twice;
+        a dangling end carries a label that occurs once.
 \end{itemize}
+Labels are renumbered in order of first appearance after every edge and
+every removal, so each datum has exactly one tuple.
+This is the bijection used for the bound $S(w)$ in Section~\ref{sec:states}.
 
-States are canonicalised by relabelling positive integers in order of first
-appearance, so that states differing only by relabelling collapse into one.
+No other information is stored.
+A component with no end on the frontier violates condition~(b) of
+Section~\ref{sec:hk}: before the last step the state is rejected at once,
+and at the last step the closure is counted at once.
+So the tuple never has to record a closed chain.
 
-\subsection{A subtle correctness bug and its fix}
+In the C implementation each entry occupies $4$ bits (the value plus~$2$),
+and a key is a $64$-bit word holding $16$ entries.
+During a step the frontier briefly holds the vertex being introduced as
+well, so frontiers of width up to~$15$ fit.
 
-A na\"ive frontier DP canonicalises only the connectivity tuple, ignoring
-closed chains.
-This causes a silent correctness failure: when two \emph{half-external} chains
-(each with one endpoint that has already left the frontier) are merged by adding
-an edge, both labels disappear from the state tuple — indistinguishable from
-the legitimate ``all interior'' state.
-These phantom states accumulate and are counted as valid Hamiltonian paths.
+\subsection{A subtle correctness bug and its history}
 
-For $n = 15$ the na\"ive DP returns $11$ instead of the correct $1$.
+The first version of the DP did not apply condition~(b).
+When an edge joins two chains that each have a dangling end, or a dangling
+end is removed, the resulting chain has no end on the frontier, and its
+labels disappear from the tuple.
+The state is then indistinguishable from a legitimate one in which those
+frontier vertices are interior, and these phantom states are counted as
+Hamiltonian paths.
+For $n = 15$ that version returns $11$ instead of the correct~$1$.
 
-\textbf{Fix.} Track $c \in \{0,1\}$ as an extra field.
-Increment $c$ whenever a chain closes (via either elimination or a half-external
-merge); discard states with $c > 1$ immediately; discard states with $c = 1$
-that close at an intermediate step.
+The first fix added a flag $c\in\{0,1\}$ recording that a chain had
+closed: states with a second closed chain, and states whose closure happened
+before the last step, were discarded.
+Since a closed chain is valid only at the last step, the flag is redundant
+once condition~(b) is applied when the chain closes, and the current code
+(since November 2026) stores no flag.
+The flag bits had also limited the key to $15$ entries; at $n=75$, the first
+case with a width-$15$ frontier, the sixteenth entry overlapped them and
+produced a wrong count (Section~\ref{sec:results}).
 
 % -------------------------------------------------------
 \section{From Python to C/cffi: The v1 Implementation}
@@ -513,9 +889,10 @@ step~$32$ — a sojourn of $30$ steps, during which the frontier width
 was constantly $\pw = 14$.
 Had vertex~$61$ been placed at step~$30$ instead, the frontier width
 for steps~$2$--$29$ would have been at most $\pw - 1 = 13$.
-Since $\Bell(13)/\Bell(14) \approx 14.5\%$, the peak state counts
-for those steps would in principle drop from $57$~million to
-approximately $8$~million, keeping both hash tables comfortably within RAM.
+Since the bound $S(w)$ of Section~\ref{sec:states} falls by a factor
+of about $5.4$ from $w=14$ to $w=13$, the peak state counts for those
+steps would, if the tables were equally full, drop from $57$~million to
+about $10$~million, keeping both hash tables comfortably within RAM.
 
 \paragraph{Huge-page support.}
 A secondary cause of slowdown at steps~27--30 of the $n=61$ run
@@ -724,18 +1101,20 @@ decomposition is strictly better in these cases.
 
 \paragraph{Why the tree-DP approach does not help.}
 Even where a gap exists, the improvement is illusory.
-The path DP processes each step in $O(\Bell(\pw))$ time.
+A step of the path DP touches at most $S(\pw)$ states
+(Section~\ref{sec:states}).
 A tree DP on a width-$\tw$ decomposition introduces \emph{join nodes}
 where two independent partial DPs over the same bag must be merged.
-For Hamiltonian-path counting, merging requires checking every pair of
-compatible connectivity patterns, at cost $O(\Bell(\tw)^2)$ per join
-node.
+For Hamiltonian-path counting, a straightforward join checks every pair of
+compatible states, up to $S(\tw)^2$ pairs per join node.
 For $\tw = 9$ vs $\pw = 10$:
 \begin{align*}
-  \text{join-node cost} &= \Bell(9)^2 = 21{,}147^2 \approx 447\text{M}, \\
-  \text{path-step cost} &= \Bell(10) = 115{,}975,
+  \text{join-node cost} &\le S(9)^2 = 227{,}124^2 \approx 5.2\cdot10^{10}, \\
+  \text{path-step cost} &\le S(10) = 1{,}112{,}184,
 \end{align*}
-making each join node $3{,}856\times$ more expensive than a path step.
+so in the worst case a join node costs about $4.6\cdot10^4$ path steps.
+(These are worst-case bounds for a straightforward join; we did not
+implement a faster one.)
 Moreover, $\Gn$ has a near-linear structure (each vertex connects to a
 bounded neighbourhood in value), so any tree decomposition resembles a
 path decomposition and provides few join nodes to exploit.
@@ -1100,8 +1479,8 @@ Our DP had no such test.
 A state that can never be completed is carried, multiplied by up to
 $2^{\nb}$ at each step, sorted and merged, until it is rejected at an
 elimination or at the last step.
-The simplest example is a state with three half-external chains
-(Section~\ref{sec:dp}): no two of them can ever be joined before the last
+The simplest example is a state with three dangling ends
+(Section~\ref{sec:encoding}): no two of them can ever be joined before the last
 step, and no single path has three ends outside the frontier.
 
 \subsection{Necessary conditions}
@@ -1110,50 +1489,50 @@ After step~$t<n-1$ let $F$ be the frontier, after the eliminations of
 step~$t$, and $U=\{v_{t+1},\ldots,v_{n-1}\}\neq\emptyset$ the vertices not yet
 introduced.
 Every edge with no end in~$U$ has been decided.
-For a state $\sigma$ let $N=\{u\in F:\sigma_u\neq-1\}$ be the frontier
+For a state $\beta$ let $N=\{u\in F:s_u\neq-1\}$ be the frontier
 vertices that are not interior, and for $u\in F$ let
 $d_U(u)=|\Gamma(u)\cap U|$, where $\Gamma(u)$ is the set of neighbours
 of~$u$; this is at least~$1$ since otherwise $u$
 would have been eliminated.
-Let $H_\sigma$ be the graph on $N\cup U$ whose edges are the edges of~$G$
+Let $H_\beta$ be the graph on $N\cup U$ whose edges are the edges of~$G$
 inside~$U$, the edges of~$G$ between $N$ and~$U$, and one \emph{link}
 joining the two frontier ends of each chain that has both ends in~$F$.
 
 \begin{proposition}\label{prop:prune}
-If a state $\sigma$ after step $t<n-1$ extends to a Hamiltonian path of~$G$,
+If a state $\beta$ after step $t<n-1$ extends to a Hamiltonian path of~$G$,
 then
 \begin{enumerate}[nosep,label=(\Alph*)]
   \setcounter{enumi}{2}
-  \item $N\neq\emptyset$ and $H_\sigma$ is connected;
-  \item every $w\in U$ has $\deg_{H_\sigma}(w)\ge1$, and
+  \item $N\neq\emptyset$ and $H_\beta$ is connected;
+  \item every $w\in U$ has $\deg_{H_\beta}(w)\ge1$, and
   \[
-    e(\sigma) = m(\sigma)
-      + \#\{u\in F:\sigma_u=0,\ d_U(u)=1\}
-      + \#\{w\in U:\deg_{H_\sigma}(w)=1\}\ \le\ 2,
+    e(\beta) = m(\beta)
+      + \#\{u\in F:s_u=0,\ d_U(u)=1\}
+      + \#\{w\in U:\deg_{H_\beta}(w)=1\}\ \le\ 2,
   \]
-  where $m(\sigma)$ is the number of half-external chains.
+  where $m(\beta)$ is the number of dangling ends.
 \end{enumerate}
 \end{proposition}
 
 \begin{proof}
-Let $P$ be a Hamiltonian path completing~$\sigma$.
-Its edges are the decided edges of~$\sigma$ and a set $E'$ of edges with an
+Let $P$ be a Hamiltonian path completing~$\beta$.
+Its edges are the decided edges of~$\beta$ and a set $E'$ of edges with an
 end in~$U$; an edge of~$E'$ cannot meet an interior or eliminated vertex,
-so $E'\subseteq E(H_\sigma)$.
+so $E'\subseteq E(H_\beta)$.
 The decided edges form vertex-disjoint paths (the chains, and the trivial
-paths at vertices with $\sigma_u=0$).
+paths at vertices with $s_u=0$).
 No chain has both ends eliminated, since then it would be all of~$P$
 and $U$ would be empty.
 So each chain has either both ends in~$N$, or one end in~$N$ and the other
 an eliminated end of~$P$.
 Replacing each chain of the first kind by its link turns $P$ into a
-spanning path of $N\cup U$ in $H_\sigma$, which proves~(C); $N$ is non-empty
+spanning path of $N\cup U$ in $H_\beta$, which proves~(C); $N$ is non-empty
 because $P$ contains an edge between a decided vertex and~$U$.
 For~(D): every vertex of~$P$ has degree at least~$1$ in~$P$.
-A vertex $w\in U$ has $\deg_P(w)\le\deg_{H_\sigma}(w)$, and a vertex
-$u\in F$ with $\sigma_u=0$ has $\deg_P(u)\le d_U(u)$, so the vertices in the
-last two terms of $e(\sigma)$ are ends of~$P$; so is the eliminated end of
-each half-external chain.
+A vertex $w\in U$ has $\deg_P(w)\le\deg_{H_\beta}(w)$, and a vertex
+$u\in F$ with $s_u=0$ has $\deg_P(u)\le d_U(u)$, so the vertices in the
+last two terms of $e(\beta)$ are ends of~$P$; so is the eliminated end of
+the chain of each dangling end.
 These vertices are distinct, and $P$ has two ends.
 \end{proof}
 
@@ -1170,7 +1549,7 @@ and for each frontier slot $u$ we record $d_U(u)$ and the bit set of the
 components containing a neighbour of~$u$; for each $w\in U$ with a frontier
 neighbour we record $\deg_{G[U]}(w)$ and the bit set of its frontier
 neighbours.
-For a key, $e(\sigma)$ is then a few population counts, and~(C) is a
+For a key, $e(\beta)$ is then a few population counts, and~(C) is a
 fix-point iteration on two bit sets (slots reached and components reached),
 in time $O(\fs\cdot\text{iterations}+|\partial U|)$.
 The test is applied by the workers of Section~\ref{sec:sm} to every

@@ -58,7 +58,7 @@ def test_optimum_beats_samples(n, cost, cache):
     adj = build_graph(n)
     dag = _dag(n, cache)
     r = ham_kpw.kpw_order(adj, cost=cost, dag=dag)
-    model = ham_kpw.cost_model(cost, n)
+    model = ham_kpw.cost_model(cost, n, g=dag.dag.g)
     from kobayashi_pw.orders import evaluate
     for tau in dag.dag.sample(random.Random(1), k=50):
         assert r.value <= evaluate(dag.dag.g, tau, model, dag.pw) * (1 + 1e-9)
@@ -179,13 +179,15 @@ def test_c_and_python_optimisers_agree(n, cost, cache):
     from kobayashi_pw.orders import find_kopt
     if find_kopt() is None:
         pytest.skip("kopt not built")
+    if cost == "edges":
+        pytest.skip("kopt has no edge-bound cost (always optimised in Python or by the DSL)")
     adj = build_graph(n)
     h = _dag(n, cache)
     rc = ham_kpw.kpw_order(adj, cost=cost, dag=h)
     rp = ham_kpw.kpw_order(adj, cost=cost, dag=h, python=True)
     assert rc.optimiser == "C" and rp.optimiser == "python"
     assert rc.value == pytest.approx(rp.value, rel=1e-9)
-    model = ham_kpw.cost_model(cost, n)
+    model = ham_kpw.cost_model(cost, n, g=h.dag.g)
     from kobayashi_pw.orders import evaluate
     assert evaluate(h.dag.g, rc.order, model, h.pw) == pytest.approx(rc.value, rel=1e-9)
 

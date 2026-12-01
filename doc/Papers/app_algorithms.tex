@@ -44,8 +44,11 @@ most the width $w$ of the ordering; for example $w=11$ for $n=57$ and $w=13$ for
 \item $c$ records whether a chain has been \emph{closed}, meaning both of its endpoints have
 left the frontier.
 \end{itemize}
-Labels are canonicalised by renumbering them in order of first appearance, so there are at most
-$\mathrm{Bell}(w)$ connectivity patterns per frontier. The counter $c$ is essential for
+Labels are canonicalised by renumbering them in order of first appearance. A pattern is then a
+matching on some frontier vertices (the two ends of a chain with both ends on the frontier) plus
+one of three values (no edge, interior, chain end whose partner has left) on each other vertex,
+so there are at most $\sum_{j}\binom{w}{2j}(2j-1)!!\,3^{w-2j}$ patterns per frontier (and twice
+that with $c$). This exceeds the Bell number $\mathrm{Bell}(w)$ for $w\le 18$. The counter $c$ is essential for
 correctness. Without it, two half-external chains (each with one endpoint already gone) that are
 joined by an edge leave no trace in $\sigma$, and the resulting phantom states are counted as
 Hamiltonian paths. For $n=15$ the naive version returns $11$ instead of $1$.

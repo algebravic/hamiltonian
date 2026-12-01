@@ -38,7 +38,7 @@ Options
   --graph FILE     Read graph from a DIMACS file instead of building G_n.
   --ordering M     kpw (default), maxsat, or bfs.
   --prune P        (sort-merge) drop (default), report or none.
-  --kpw-cost C     (kpw) work (default), v7 or v2.
+  --kpw-cost C     (kpw) work (default), v7, v2 or edges (bound on DP state-graph edges).
   --no-pw          Alias for --ordering bfs.
   --no-refine      Skip the SA refinement step.
   --refine-iters N SA iterations (default: 100000).

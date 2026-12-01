@@ -39,7 +39,7 @@ graph-families = { git = "https://github.com/algebravic/graph_families.git" }
 # (kobayashi_pw.native), so no build step is needed.  To work on kobayashi-pw
 # alongside, use instead:
 #   kobayashi-pw = { path = "../kobayashi-pw", editable = true }
-kobayashi-pw = { git = "https://github.com/algebravic/kobayashi-pw.git", rev = "5f528634c3271a224ec39eeaebeb780750220216" }
+kobayashi-pw = { git = "https://github.com/algebravic/kobayashi-pw.git" }
 
 [build-system]
 requires = ["hatchling"]

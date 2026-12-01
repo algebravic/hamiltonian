@@ -40,6 +40,10 @@
 
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
+% Speaker notes: compile with
+%   pdflatex -jobname <name>_notes "\def\talknotes{}\input{<name>}"
+\ifdefined\talknotes\setbeameroption{show only notes}\fi
+\setbeamerfont{note page}{size=\small}
 \usepackage{xcolor}
 \usepackage{colortbl}
 \usepackage{tikz}
@@ -74,6 +78,14 @@
     {\color{lightblue!70}\normalsize \today}
   \end{center}
 \end{frame}
+\note{\textbf{Talk II: timing plan (about 48 min + questions)}
+\begin{itemize}
+  \item Arc: one record-merging problem, five iterations; each fix exposes the next bottleneck. The storage hierarchy and the OS, not the asymptotics, decide the design.
+  \item Budget: opening 2 $\mid$ I 5 $\mid$ II 5 $\mid$ III 6 $\mid$ IV 5 $\mid$ V 4 $\mid$ VI 13 $\mid$ VII 8 minutes.
+  \item If short of time: compress Parts II--V (the serial history) and keep Part~VI, which is the current design.
+  \item The audience does not need Hamiltonian paths: present the DP as a black box that emits (key, count) pairs.
+\end{itemize}}
+
 }
 
 % ==================== OUTLINE ====================
@@ -142,6 +154,13 @@
     {\color{white}\LARGE\bfseries The Problem}
   \end{center}
 \end{frame}
+\note{\textbf{Part I, slides 3--5: about 5 min}
+\begin{itemize}
+  \item Main message: a stream of (key, value) pairs must be summed by key, at a scale where the table does not fit in cache or even in RAM.
+  \item Where it arose (2 min): one DP step = scan, transform, sum equal keys, feed the next step. Then generalise: group-by, graph analytics, data-flow analysis.
+  \item Why it is hard (2 min): a random insert into a table beyond L3 costs one DRAM access ($\approx100$\,ns); a 20\,GB peak swaps on an 18\,GB laptop.
+\end{itemize}}
+
 }
 
 \begin{frame}{Where This Arose}
@@ -252,6 +271,13 @@ A 20\,GB table at peak causes swap.}
     {\color{white}\LARGE\bfseries Iteration 1: Linear Probing}
   \end{center}
 \end{frame}
+\note{\textbf{Part II, slides 6--8: about 5 min}
+\begin{itemize}
+  \item Main message: the textbook hash table fails on memory, not on speed.
+  \item Linear probing (2 min): pre-allocation from the input estimate wastes space (6\% used at $n=59$, step 39); resizing needs three tables at once.
+  \item Write-combining buffer (2 min): batching by hash region gives $1.78\times$, but only postpones the problem once the table outgrows the cache.
+\end{itemize}}
+
 }
 
 \begin{frame}{Linear-Probing Hash Table}
@@ -354,6 +380,13 @@ $n=58$ full run & 265.8\,s & \textbf{149.4\,s} \\
     {\color{white}\LARGE\bfseries Iteration 2: Extendible Hashing}
   \end{center}
 \end{frame}
+\note{\textbf{Part III, slides 9--11: about 6 min}
+\begin{itemize}
+  \item Main message: extendible hashing grows with its contents, so memory tracks the output, not the input.
+  \item EH structure (2 min): L1-sized buckets, slab pool, directory; the 1979 disk-page design applies to DRAM vs.\ cache.
+  \item Split fix and the new problem (3 min): the naive split scans the whole directory ($10\times$ regression); the range fix. Then: the write buffer no longer helps, because a region's buckets are scattered. This motivates Part IV.
+\end{itemize}}
+
 }
 
 \begin{frame}{Extendible Hashing [Fagin, Nievergelt, Pippenger, Strong 1979]}
@@ -460,6 +493,13 @@ At $\texttt{ld}=gd-1$: $O(1)$/split. \textbf{Total: $O(N/B)$ amortised.}
     {\color{white}\LARGE\bfseries Iteration 3: Locality at Scale}
   \end{center}
 \end{frame}
+\note{\textbf{Part IV, slides 12--14: about 5 min}
+\begin{itemize}
+  \item Main message: locality must be enforced by reordering the writes; caches and prefetchers will not supply it.
+  \item Radix-sort insertion buffer (3 min): bucket outputs by hash prefix, flush in order; each EH bucket is loaded from DRAM once per flush.
+  \item Hardware constants (1 min): thresholds derived from the cache sizes at build time; a new machine recompiles automatically.
+\end{itemize}}
+
 }
 
 \begin{frame}{Radix-Sort Insertion Buffer}
@@ -570,6 +610,13 @@ Xeon & 256\,KB & 30\,MB & 512K & 12 \\
     {\color{white}\LARGE\bfseries Iteration 4: OS Memory Management}
   \end{center}
 \end{frame}
+\note{\textbf{Part V, slides 15--17: about 4 min}
+\begin{itemize}
+  \item Main message: the OS memory manager is part of the algorithm.
+  \item The trap (2 min): \texttt{free()} did not return memory, 73--88\,GB of swap at $n=61$; \texttt{madvise} is only advisory on macOS.
+  \item The fix (1 min): allocations above the mmap threshold, so \texttt{free()} unmaps; compare FFTW probing the hardware.
+\end{itemize}}
+
 }
 
 \begin{frame}{The malloc/free Trap on macOS}
@@ -661,6 +708,17 @@ Same misunderstanding affects any long-running loop on macOS.
     {\color{lightblue}\large Generate, Sort, Merge}
   \end{center}
 \end{frame}
+\note{\textbf{Part VI, slides 18--25: about 13 min (the current design)}
+\begin{itemize}
+  \item Main message: reduce by sorting, not by hashing; sorted runs are sequential, bounded, and split cleanly across threads.
+  \item Why the obvious parallelisations failed (1 min).
+  \item Generate $\to$ sort $\to$ merge (3 min, the key slide): contributions are independent; only the summation couples them; no shared writes.
+  \item Workers, runs, RAM/SSD (2 min) and parallel merge by hash range (2 min): splitters in hash space keep equal keys in one range.
+  \item Load balancing (2 min): tables stored in hash order make static slices random samples; max/mean 1.03--1.19 at $n=75$. Tell the raw-key splitter bug.
+  \item Correctness hazards (2 min): \texttt{MADV\_FREE} on live data returned zeros and a wrong count, silently; 64-bit wrap checks; the first $n=75$ answer was wrong.
+  \item Pruning (1 min): Du's idea from Talk I; dead states are never sorted or stored; $4.2\times$ at $n=61$.
+\end{itemize}}
+
 }
 
 \begin{frame}{Why the Obvious Parallelisations Failed}
@@ -978,6 +1036,15 @@ Single runs; counts identical (3711439128718).
     {\color{white}\LARGE\bfseries Results and Lessons}
   \end{center}
 \end{frame}
+\note{\textbf{Part VII, slides 26--32: about 8 min}
+\begin{itemize}
+  \item Main message: the iterations compound, and the lessons apply beyond this DP.
+  \item Progression for $n=58$ and the $n=61$ profile (2 min): profile per step; 65\% of the $n=61$ time is in four steps.
+  \item Results to $n=75$ (2 min): say that the per-$n$ times on this slide come from different code versions; the counts are the point.
+  \item Lessons (3 min, two slides): pick three or four; end with ``an answer at a new boundary is a conjecture''.
+  \item Thank-you slide: questions.
+\end{itemize}}
+
 }
 
 \begin{frame}{Full Performance Progression for $n=58$}

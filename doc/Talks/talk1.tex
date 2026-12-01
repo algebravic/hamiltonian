@@ -40,6 +40,10 @@
 
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
+% Speaker notes: compile with
+%   pdflatex -jobname <name>_notes "\def\talknotes{}\input{<name>}"
+\ifdefined\talknotes\setbeameroption{show only notes}\fi
+\setbeamerfont{note page}{size=\small}
 \usepackage{xcolor}
 \usepackage{colortbl}
 \usepackage{tikz}
@@ -75,6 +79,14 @@
     {\color{lightblue!70}\normalsize \today}
   \end{center}
 \end{frame}
+\note{\textbf{Talk I: timing plan (about 48 min + questions)}
+\begin{itemize}
+  \item Arc: a hard counting problem $\to$ frontier DP $\to$ the cost is governed by pathwidth $\to$ exact optimal orderings $\to$ new values to $n=75$.
+  \item Budget: opening 2 $\mid$ I 4 $\mid$ II 12 $\mid$ III 9 $\mid$ IV 10 $\mid$ V 5 $\mid$ VI 6 minutes.
+  \item If short of time: shorten Part~V (it is Talk~II's subject) and the MaxSAT/annealing slides in Part~IV.
+  \item Outline slide (2): 30 seconds; just name the six parts.
+\end{itemize}}
+
 }
 
 % ==================== OUTLINE ====================
@@ -95,9 +107,9 @@
   \item Pruning dead states (Z.\,H.~Du)
 \end{itemize}
 \vspace{0.1cm}
-\textbf{\color{midblue}Bell Numbers and Pathwidth}
+\textbf{\color{midblue}State Counts and Pathwidth}
 \begin{itemize}
-  \item Bell numbers and state counts
+  \item How many states a frontier holds
   \item Vertex separation / pathwidth
   \item Fixed-parameter tractability
   \item Treewidth comparison
@@ -136,6 +148,13 @@
     {\color{white}\LARGE\bfseries The Problem}
   \end{center}
 \end{frame}
+\note{\textbf{Part I, slides 3--4: about 4 min}
+\begin{itemize}
+  \item Main message: $G_n$ is a concrete, sparse graph, and counting its Hamiltonian paths is \#P-complete; brute force ($61!\approx10^{83}$) is hopeless.
+  \item Define $G_n$; note it is connected for $n\ge15$, has small degree, and has no Hamiltonian path for $n=18$--$20$.
+  \item Point at the table: the counts grow quickly; the last row ($n=75$, about $9.2\cdot10^{18}$) is the goal of the talk.
+\end{itemize}}
+
 }
 
 \begin{frame}{The Square-Sum Graph $G_n$}
@@ -195,6 +214,15 @@ $n$ & $|\mathrm{Ham}(G_n)|$ \\
     {\color{white}\LARGE\bfseries Classical DP Foundations}
   \end{center}
 \end{frame}
+\note{\textbf{Part II, slides 5--9: about 12 min (the core algorithm)}
+\begin{itemize}
+  \item Main message: the DP only needs the connectivity of the current frontier, so the order in which vertices are processed decides the cost.
+  \item Bellman / Held--Karp (1 min): $2^n n$ subsets, already infeasible at $n=61$.
+  \item DP table structure (4 min, the key slide): a state is the pairing of path ends on the frontier; introduce, add edges, eliminate.
+  \item Why ordering matters (2 min): the state count is governed by the frontier width.
+  \item Pruning (3--4 min): Du's idea; a state is dead if (C) the remaining graph is disconnected or (D) it forces more than two path ends. Proved safe. At $n=61$: $4.4\times$ fewer states, $4.2\times$ faster.
+\end{itemize}}
+
 }
 
 \begin{frame}{Historical Context: Bellman (1962) and Held-Karp (1962)}
@@ -305,7 +333,7 @@ vertices introduced but still having future neighbours.
 \begin{block}{State reduction}
   Two configurations are \emph{equivalent} if they induce
   the same connectivity pattern on the frontier.\\[2pt]
-  States at step $i$: at most $\Bell(|F_i|)$.
+  States at step $i$: at most $S(|F_i|)$ (Part~III).
 \end{block}
 
 \column{0.44\textwidth}
@@ -390,70 +418,68 @@ at $n=61$, \textbf{4.4$\times$} fewer states in total and the DP is
   \vspace{2cm}
   \begin{center}
     {\color{lightblue}\small Part III}\\[0.4cm]
-    {\color{white}\LARGE\bfseries Bell Numbers and Pathwidth}
+    {\color{white}\LARGE\bfseries State Counts and Pathwidth}
   \end{center}
 \end{frame}
+\note{\textbf{Part III, slides 10--13: about 9 min}
+\begin{itemize}
+  \item Main message: the exponent is the pathwidth, not $n$.
+  \item State counts (3 min): a state is a matching of segment ends plus one of three values per other frontier vertex, so at most $S(w)$ states ($S_D(w)$ with pruning); each extra unit of width costs about $5$--$5.5\times$. Say explicitly that the often-quoted Bell-number bound is false at these widths.
+  \item Vertex separation = pathwidth (3 min): the best ordering minimises the largest frontier, which is exactly the vertex separation number.
+  \item FPT (2 min): $f(\mathrm{pw})\cdot\mathrm{poly}(n)$; treewidth is smaller for $G_n$ but the tree DP's join step does not pay off here.
+  \item Transition: so everything depends on finding the best orderings.
+\end{itemize}}
+
 }
 
-\begin{frame}{Bell Numbers: Why They Determine Complexity}
+\begin{frame}{How Many States Can a Frontier Hold?}
 \small
-\begin{columns}[c]
-\column{0.50\textwidth}
-\begin{block}{Definition}
-$\Bell(w)$ = number of partitions of a set of $w$ elements.\\[3pt]
-Equivalently: number of distinct connectivity patterns
-on a frontier of width $w$ in a Hamiltonian path DP.
+\begin{columns}[t]
+\column{0.48\textwidth}
+\begin{block}{A state, slot by slot}
+Each frontier vertex: no edge yet, interior, or an end of a segment
+whose other end is on the frontier (\emph{paired}) or already gone
+(\emph{dangling}). With canonical labels, at most
+\[
+  S(w)=\sum_j \tbinom{w}{2j}(2j-1)!!\,3^{w-2j}
+\]
+states on a frontier of width $w$.
 \end{block}
 
-\vspace{0.2cm}
+\vspace{0.1cm}
+\begin{itemize}
+  \item Pruning leaves $\le 2$ dangling ends: bound $S_D(w)$.
+  \item Cycles have no ends: Pettersson's $T_w$ (replace $3$ by $2$).
+\end{itemize}
+
+\column{0.48\textwidth}
 \begin{center}
-\begin{tabular}{rr@{\hskip 8pt}l}
+{\footnotesize
+\begin{tabular}{rrrl}
 \toprule
-$w$ & $\Bell(w)$ & note \\
+$w$ & $S_D(w)$ & $S(w)$ & \\
 \midrule
- 8 &          4{,}140 & \\
- 9 &         21{,}147 & \\
-10 &        115{,}975 & $\pw(G_{57}) = 11$ \\
-11 &        678{,}570 & \\
-12 &      4{,}213{,}597 & $\pw(G_{58}) = 12$ \\
-13 &     27{,}644{,}437 & $\pw(G_{59,60}) = 13$ \\
+11 & $3.5\cdot10^{6}$ & $5.6\cdot10^{6}$ & $\pw(G_{57})$ \\
+12 & $1.7\cdot10^{7}$ & $2.9\cdot10^{7}$ & $\pw(G_{58})$ \\
+13 & $8.5\cdot10^{7}$ & $1.5\cdot10^{8}$ & $\pw(G_{59,60})$ \\
 \rowcolor{accent!10}
-14 & 190{,}899{,}322 & $\pw(G_{61}) = 14$ \\
+14 & $4.3\cdot10^{8}$ & $8.4\cdot10^{8}$ & $\pw(G_{61..74})$ \\
+15 & $2.3\cdot10^{9}$ & $4.7\cdot10^{9}$ & $\pw(G_{75})$ \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{center}
 
-\column{0.46\textwidth}
-\textbf{Super-exponential growth:}
-\[
-  \Bell(w+1) \approx \frac{w}{\ln w} \cdot \Bell(w)
-\]
+\vspace{0.05cm}
+Superexponential: $\log S(w) \sim \tfrac{w}{2}\log w$; at
+$w=13\to14$, $S$ grows $5.4\times$ and $S_D$ $5.1\times$.
 
 \vspace{0.1cm}
-\begin{center}
-\begin{tikzpicture}[scale=0.82]
-  \begin{axis}[
-    xlabel={Frontier width $w$},
-    ylabel={$\Bell(w)$},
-    ymode=log,
-    xtick={8,9,10,11,12,13,14},
-    xmin=7.5, xmax=14.5,
-    ymin=1000, ymax=500000000,
-    width=5.5cm, height=4.5cm,
-    grid=both, grid style={lightgray!50},
-    tick label style={font=\small},
-    label style={font=\small}]
-  \addplot[accent,mark=*,mark size=2pt,very thick] coordinates {
-    (8,4140)(9,21147)(10,115975)(11,678570)
-    (12,4213597)(13,27644437)(14,190899322)};
-  \end{axis}
-\end{tikzpicture}
-\end{center}
-
-\vspace{0.1cm}
-{\small Each unit increase in $\pw$ multiplies the\\
-state count by $\approx 5$--$7\times$.\\
-$\pw = 13 \to 14$: \textbf{$6.9\times$ more states}.}
+\begin{alertblock}{Not Bell numbers}
+\footnotesize The often-quoted bound $\Bell(w)$ is false here:
+$S(w)>\Bell(w)$ for $w\le18$, and the pruned $n=66$ table holds
+$2.4\cdot10^8>\Bell(14)=1.9\cdot10^8$ states.
+Peak tables fill $\approx55\%$ of $S_D$.
+\end{alertblock}
 \end{columns}
 \end{frame}
 
@@ -480,10 +506,10 @@ Min possible max frontier width over all orderings $\sigma$.
 \textbf{Why does pathwidth matter so sharply?}
 
 \vspace{0.1cm}
-Total DP work $\le \sum_i \Bell(|F_i(\sigma)|)$.\\
+Total states $\le \sum_i S(|F_i(\sigma)|)$.\\
 Under the optimal ordering:
 \[
-  \text{work} = O\bigl(\Bell(\pw(G)) \cdot n\bigr)
+  \text{states} \le n\cdot S(\pw(G))
 \]
 
 \vspace{0.1cm}
@@ -491,13 +517,13 @@ Compare to Held-Karp: $O(2^n \cdot n)$.\\
 For $n = 61$, $\pw = 14$:
 \begin{align*}
   2^{61} &\approx 2.3 \times 10^{18} \\
-  \Bell(14) &\approx 1.9 \times 10^8
+  S(14) &\approx 8.4 \times 10^8
 \end{align*}
 
 \begin{center}
 \begin{tikzpicture}
   \node[fill=accent,rounded corners,text=white,inner sep=6pt,font=\small\bfseries]{
-    $10^{10}$ reduction in state count};
+    $>10^{9}$ reduction in state count};
 \end{tikzpicture}
 \end{center}
 \end{columns}
@@ -517,7 +543,7 @@ for fixed $k$: polynomial in $n$.
 \vspace{0.1cm}
 \textbf{Ham.\ path counting is FPT} by pathwidth:
 \[
-  \text{time} = O\bigl(\underbrace{\Bell(\pw)}_{\text{f(k)}} \cdot \underbrace{n}_{\text{poly}}\bigr)
+  \text{time} = O\bigl(\underbrace{S(\pw)\,\mathrm{poly}(\pw)}_{f(k)} \cdot \underbrace{n}_{\text{poly}}\bigr)
 \]
 
 \column{0.44\textwidth}
@@ -530,9 +556,9 @@ $\tw(G_{61}) \approx 11$--$12 \approx \pw - 2$.
 \vspace{0.15cm}
 \begin{alertblock}{Why not use treewidth?}
 \begin{itemize}\small
-  \item Join-node cost: $O(\Bell(\tw)^2)$ vs $O(\Bell(\pw))$ per step
-  \item $\tw=11$: $\Bell(11)^2 \approx 4.6 \times 10^{11}$;\quad $\pw=14$: $\Bell(14) \approx 1.9 \times 10^8$
-  \item Treewidth DP is \textbf{$2000\times$ worse} here
+  \item Straightforward join: up to $S(\tw)^2$ pairs vs $S(\pw)$ states per step
+  \item $\tw=11$: $S(11)^2 \approx 3.1 \times 10^{13}$;\quad $\pw=14$: $S(14) \approx 8.4 \times 10^8$
+  \item Worst case: a join costs $\approx 4\cdot10^4$ path steps
   \item Exact treewidth also harder to compute for these graphs
 \end{itemize}
 \end{alertblock}
@@ -549,6 +575,14 @@ $\tw(G_{61}) \approx 11$--$12 \approx \pw - 2$.
     {\color{white}\LARGE\bfseries Computing the Best Ordering}
   \end{center}
 \end{frame}
+\note{\textbf{Part IV, slides 14--17: about 10 min}
+\begin{itemize}
+  \item Main message: we can now compute the exact pathwidth in seconds and optimise exactly over a huge family of optimal orderings.
+  \item MaxSAT and annealing (slides 15--16, 3 min): present as the first pipeline; one sentence on why it was replaced (slow: 2179\,s for the $n=75$ ordering; annealing finds only local optima).
+  \item Kobayashi DAG (slide 17, 5--6 min, the key slide): relevant-set DP; one bottleneck search gives pw; keeping the optimal layer gives a DAG with $\ge10^{26}$ optimal orderings; a Pareto-label DP minimises a secondary cost exactly. $n=75$: 0.8\,s for pw, 22\,s for the optimum.
+  \item Say the caveats aloud: the DAG is a strict subfamily (costs 0.3--1.7\% at small $n$); the choice among optimal orderings still changes state counts $1.4$--$3\times$, and which cost to minimise is not settled. Details in the separate paper.
+\end{itemize}}
+
 }
 
 \begin{frame}{Finding the Optimal Ordering: MaxSAT}
@@ -720,6 +754,13 @@ linear width parameters} (in preparation).}
     {\color{white}\LARGE\bfseries Practical Computation}
   \end{center}
 \end{frame}
+\note{\textbf{Part V, slides 18--20: about 5 min}
+\begin{itemize}
+  \item Main message: with the ordering fixed, the bottleneck is merging hundreds of millions of (state, count) records per step; that is Talk II.
+  \item Record merging (2 min): give the $n=61$ scale and the one-line fix; do not go into data structures.
+  \item Competing approaches (2 min): why ZDDs, plain Held--Karp and inclusion--exclusion over connected dominating sets lose to frontier DP when $\mathrm{pw}\ll n$.
+\end{itemize}}
+
 }
 
 \begin{frame}{The Record-Merging Bottleneck}
@@ -795,7 +836,7 @@ Now, with pruning: 282\,s (M3 Pro laptop).}
 \begin{tikzpicture}
 \node[fill=midblue!15,draw=midblue,rounded corners,inner sep=6pt,text width=11cm,align=center,font=\small]{
   \textbf{Why frontier DP wins for $G_n$:} sparse graphs have small pathwidth ($\pw \ll n$),
-  so $O(\Bell(\pw) \cdot n)$ complexity far beats the alternatives.
+  so $O(S(\pw) \cdot n)$ states far beat the alternatives.
   The sparsity that makes ZDDs explode is exactly what keeps $\pw$ small.};
 \end{tikzpicture}
 \end{center}
@@ -811,6 +852,14 @@ Now, with pruning: 282\,s (M3 Pro laptop).}
     {\color{white}\LARGE\bfseries New Results}
   \end{center}
 \end{frame}
+\note{\textbf{Part VI, slides 21--24: about 6 min, then questions}
+\begin{itemize}
+  \item Main message: exact values of $|\mathrm{Ham}(G_n)|$ for all $n\le75$.
+  \item Values table (3 min): pw rises at $n=61$ and $n=75$. Be candid about $n=75$: the first value was wrong (a key-slot overlap at the first width-15 frontier) and is withdrawn; the new value is confirmed by two different optimal orderings.
+  \item Key insight cascade (1--2 min): use it as the conclusion; read the four boxes as the arc of the talk.
+  \item Thank-you slide: point to Talk II and the papers.
+\end{itemize}}
+
 }
 
 \begin{frame}{New Values: $|\mathrm{Ham}(G_n)|$ for $n\le 75$}
@@ -877,8 +926,8 @@ All values are computed modulo $2^{64}$ with CRT replay when a count wraps.}
 \vspace{1pt}{\color{midblue}$\downarrow$}\vspace{1pt}
 
 \colorbox{midblue!20}{\parbox{0.88\textwidth}{\centering\vspace{3pt}
-  \textbf{Frontier DP reduces Held-Karp's $O(2^n)$ to $O(\Bell(\pw))$ states.}\\[1pt]
-  Bell numbers grow super-exponentially: each unit of $\pw$ costs $6$--$7\times$.
+  \textbf{Frontier DP reduces Held-Karp's $2^n$ to at most $S(\pw)$ states per step.}\\[1pt]
+  $S$ grows superexponentially: each unit of $\pw$ costs about $5\times$.
 \vspace{3pt}}}
 
 \vspace{1pt}{\color{midblue}$\downarrow$}\vspace{1pt}
