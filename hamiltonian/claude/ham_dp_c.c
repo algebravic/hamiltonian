@@ -4247,6 +4247,10 @@ static void sm_fused_sweep(SMTab *curr, SMTab *nxt,
             raw_total>0 ? (double)after_run_dedup_total/raw_total : 1.0,
             nxt->cnt/1000000,
             raw_total>0 ? (double)raw_total/nxt->cnt : 1.0);
+        /* Exact counts: edges of the DP's state graph generated in this step
+           (contributions before any deduplication) and states kept.          */
+        fprintf(stderr, "  [inst]   edges=%zu states=%zu\n",
+                raw_out_total, (size_t)nxt->cnt);
         fprintf(stderr,
             "  [inst]   runs: total=%d spilled=%d (%.2fGB)  resident_runs=%.2fGB  "
             "spill_limit=%.2fGB  dir=%s\n",

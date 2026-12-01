@@ -10,12 +10,13 @@ exactly over that DAG, in C (``kopt``, via ``kobayashi_pw.orders.optimize_file``
 when the binary is available, else in Python (``kobayashi_pw.orders.optimize``):
 
   * ``work`` — predicted DP work from the fitted step-local model in
-    work_model.py (default);
+    work_model.py;
   * ``v7``   — ham_ordering._dp_cost (the hand-built proxy);
   * ``v2``   — the additive cost sum 2**nb (fw/pw)**2 + 0.001*fw.
   * ``edges`` — an upper bound on the number of edges of the DP's state graph,
     sum_t B(c1, c2) * (1 + nb + C(nb, 2)) (kobayashi_pw.orders.make_model_edges;
-    doc/state_model_design.md §7).  Additive: optimised in Python with engine kopt
+    doc/state_model_design.md §7); the default since 2026-12-01.  Additive: optimised
+    in Python with engine kopt
     (kopt itself has no such cost), or in generated C with engine dsl.
 
 Orderings are returned in the frontier-DP direction used by ham_dp_c.
@@ -295,7 +296,7 @@ def _progressive(solve_once, budget: float, caps=PROGRESSIVE_CAPS) -> KpwResult:
     return best
 
 
-def kpw_order(adj: dict, *, cost: str = "work", work_model: str | None = None,
+def kpw_order(adj: dict, *, cost: str = "edges", work_model: str | None = None,
               expand_base: float = 1.55, density_alpha: float = 0.25,
               max_labels: int | None = None, dag: DagHandle | None = None,
               python: bool = False, kopt_bin: str | None = None, engine: str = "kopt",
@@ -321,7 +322,7 @@ def kpw_order(adj: dict, *, cost: str = "work", work_model: str | None = None,
                            dag=dag, python=python, kopt_bin=kopt_bin, engine=engine, **dag_kw)
 
 
-def _kpw_order_once(adj: dict, *, cost: str = "work", work_model: str | None = None,
+def _kpw_order_once(adj: dict, *, cost: str = "edges", work_model: str | None = None,
                     expand_base: float = 1.55, density_alpha: float = 0.25,
                     max_labels: int | None = None, dag: DagHandle | None = None,
                     python: bool = False, kopt_bin: str | None = None, engine: str = "kopt",

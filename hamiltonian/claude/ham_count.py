@@ -38,7 +38,7 @@ Options
   --graph FILE     Read graph from a DIMACS file instead of building G_n.
   --ordering M     kpw (default), maxsat, or bfs.
   --prune P        (sort-merge) drop (default), report or none.
-  --kpw-cost C     (kpw) work (default), v7, v2 or edges (bound on DP state-graph edges).
+  --kpw-cost C     (kpw) edges (default: bound on DP state-graph edges), work, v7 or v2.
   --no-pw          Alias for --ordering bfs.
   --no-refine      Skip the SA refinement step.
   --refine-iters N SA iterations (default: 100000).
@@ -268,10 +268,12 @@ def parse_args():
                         "`separation`, then simulated annealing), or bfs (heuristic).")
     p.add_argument("--no-pw", action="store_true",
                    help="Alias for --ordering bfs.")
-    p.add_argument("--kpw-cost", choices=list(ham_kpw.COSTS), default="work",
-                   help="(kpw) Secondary cost minimised exactly over the DAG: work = "
-                        "predicted DP work from the fitted model (default; falls back to "
-                        "v7 if --work-model is missing), v7 = _dp_cost, v2 = additive.")
+    p.add_argument("--kpw-cost", choices=list(ham_kpw.COSTS), default="edges",
+                   help="(kpw) Secondary cost minimised exactly over the DAG: edges = "
+                        "proved upper bound on the edges of the DP's state graph (default; "
+                        "doc/state_model_design.md), work = predicted DP work from the fitted "
+                        "model (falls back to v7 if --work-model is missing), v7 = _dp_cost, "
+                        "v2 = additive.")
     p.add_argument("--work-model", default=None, metavar="PATH",
                    help="(kpw) Fitted work model JSON (default: work_model.json next to "
                         "work_model.py; make it with `fit-work-model`).")

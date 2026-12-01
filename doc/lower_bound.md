@@ -4294,5 +4294,449 @@ V2 has no fitted parameters at all, so V2 winning suggests the fitted model is d
 
 Once your files arrive I'll start on steps 1 and 2.
 
+Question
+========
+The whole ordering_study run is taking a long time. The output, so
+far, is in `data/new_order.tar`
+
+Answer
+======
+Now I'll append the results to the design note.
+
+I've done (2) and checked it against (1), and the refit doesn't work: the state-count model still ranks orderings badly, and the simple V2 cost is clearly better. I've appended the results to `doc/state_model_design.md` as §6.
+
+**What your study shows.** All 23 candidates finished at each of n = 58–61; n = 62 has 3 so far. Each entry is total states as a multiple of the best candidate at that n:
+
+| n | V2 optimum | best fitted-model optimum | old work model | V7 optimum |
+|---|---|---|---|---|
+| 58 | **1.00** | 1.21 | 1.67 | 2.06 |
+| 59 | **1.00** | 1.21 | 4.39 | 3.99 |
+| 60 | 1.14 | 1.26 | 1.79 | 1.46 |
+| 61 | **1.00** | 2.59 | 2.59 | 1.14 |
+
+At n = 61, V2 needed 2.6× fewer states than the work model (5.8e8 against 1.5e9), and the DP took 110 s instead of 276 s. Your V2 rank 2 and rank 3 orderings produce exactly the same tables as the V2 optimum, so they are effectively duplicates.
+
+**The refit.** I fitted new state-count models only on current pruned data:
+- your study runs, plus the twelve single-ordering logs (n = 63–68 on the M3 Pro, n = 61–75 on Linux);
+- two feature sets: the old features without the position term, and that plus the true back-edge count;
+- each fit tested on an n it hadn't seen, by ranking that n's 23 candidates.
+
+The fits ranked poorly. Rank correlation with the measured totals was between −0.08 and 0.66, and choosing by them would have cost up to 3.3× the best candidate's states. V2 ranks better at three of the four sizes (rank correlation 0.30–0.71), with regret 1.00, 1.00, 1.14 and 1.00. The likely cause is that small per-step prediction errors compound over about 40 steps, which swamps the real differences between orderings. By the decision rule in the note, V2 should become the default.
+
+**Caveats:**
+- **The pool favours V2.** The V2 optimum is one of the candidates, so any V2-like cost will pick it. Variants of V2 (different multiplier, different back-edge count, frontier exponent from 1 to 16) all tie at an average regret of 1.03. To choose among them, their own optimal orderings have to be run.
+- **V2 isn't optimal.** At n = 60, one random sample beat V2 by 14%, and none of our costs finds it.
+- **The back-edge count V2 uses isn't the one the DP branches on.** It counts only back-neighbours that stay on the frontier after the step; the DP branches on all of them (that count plus the number eliminated). The old work model used the same partial count.
+- **Three n = 61 samples ran 3–4× slow** for normal state counts, which looks like memory pressure or other load on the machine. I compared orderings by state counts, not times.
+- **The repository's `work_model.json` isn't the copy your study used** (they have different checksums), so the old-work-model ranking row in the note's table is for the repository copy. The optimum's realised state count in the table above is from your run.
+
+**Proposed next steps:**
+1. Change the default to `--kpw-cost v2`, a one-line change in `ham_count.py`. Say if you want it.
+2. Rerun n = 64 on the M3 Pro with `--kpw-cost v2`. It took 867 s with the work model, so this confirms the gain at production size.
+3. Run the optimal orderings of two or three V2 variants at n = 58–61
+   to choose within the family. Each run takes 10–110 s.
+   
+Question
+========
+Are the details of the V2 model explained in the hampath paper?
+
+Answer
+======
+Partly. The paper gives V2's formula and history, but not the version that won in your study, and its verdict on V2 is now out of date.
+
+**What the paper says.** V2 is defined in §9.5, "Evolution of the cost function":
+
+  cost₂(σ) = Σ_s 2^{n_back(s)}·(f_s/pw)² + 0.001·Σ_s f_s
+
+The section tells the story from the simulated-annealing era. V2 was the best of V1–V5 at n = 58 (138 s). It then "failed" at n = 59 and n = 61, because a plateau of expanding steps at full width scored no worse than isolated cheap steps. The geometric-proxy cost V5 was then adopted to fix that. A table later in the section summarises V1–V5.
+
+**What it doesn't say:**
+
+1. **That conclusion no longer holds.** It came from legacy, unpruned code, with annealing started from a MaxSAT ordering, so V2 never reached its own optimum. In your study, the exact V2 optimum over the DAG, with pruning, is the best or near-best ordering at every n from 58 to 61. Its descendants V5/V7 and the fitted work models do worse. §10 mentions V2 only through the 0.3–1.7% DAG-restriction check.
+2. **The n_back in the formula isn't the one the optimiser uses.** The paper's n_back (its macro `\nb`) is the number of back edges the DP branches on, as in §7, which enumerates 2^{n_back} subsets. The `model_v2` that produced `opt-v2` in your study counts only the back-neighbours that stay on the frontier after the step. That is the DP's count minus the neighbours eliminated at that step. So the ordering that won is not V2 as the paper writes it, and the paper never mentions the difference.
+3. **The 2^{n_back} factor is out of date.** The DP now enumerates only 1 + n_back + C(n_back, 2) masks per state. Since V2 is a heuristic rather than a work count, this matters only for the motivation the paper gives it.
+
+Here is what I'd add to the paper once we've settled which V2 variant to use (next step (3) from before):
+- A short paragraph in §10 that defines the V2 variant actually optimised over the DAG, with its n_back.
+- The study table, giving each optimum's state total as a multiple of the best candidate at n = 58–61.
+- A sentence in §9.5 saying the "failure" was a failure of the annealing, not of the cost.
+
+I'd hold off on these text changes until the variant runs are
+done. Alternatively, I can draft them now and fill in the numbers
+afterwards.
+
+Question
+========
+The ordering run through n=64 finished. Look at the updated file
+`data/new_order.tar` . I think that we should step back and think more
+clearly rather than being guided by just some empirical tests. You
+mentioned that it looks like the work is proportional to the number of
+states, but I think a better measure might be the number of edges in
+the labeled (S,v) graph.
+
+Answer
+======
+I agree that edges are the better measure. The study backs it up, and it leads to a cost function with no fitted parameters that ranks orderings better than V2. I've added the analysis to the design note as §7.
+
+**Edges are what the DP pays for.** The states at step t and the transitions β → β·B that survive the validity and pruning tests form a layered graph. It is the frontier version of your graph on the (S, v) states. Each edge is one contribution that gets generated, buffered, sorted and merged. The `raw_M` column in the instrumented logs counts exactly these edges; states are what remains after duplicate keys are merged. In your study (n = 58–64, 164 runs):
+- **Time is proportional to edges.** Generation costs 72–88 ns per edge across all orderings and all n, and log(time) against log(edges) has correlation 0.99 at n = 58–61. Edges per state grow from 1.8 to 2.4 with n, so states are the weaker predictor.
+- **Times on the laptop aren't reliable.** Some runs at n = 61–64 spent 3× longer per edge in generation. This is the machine, not the ordering. At n = 63, v2-rank2 and v2-rank3 produce identical tables, yet one took 567 s and the other 1539 s. So orderings should be compared by edge count, not time.
+- **The V2 optimum (opt-v2) has the fewest edges** at every n except 60, where it has 8% more than sample8.
+
+**A provable bound.** For each frontier vertex u, let d_S(u) be its number of already-processed neighbours. In any valid state, u has degree at most min(2, d_S(u)). Two path ends can be paired only if they lie in the same component of G[S]. After pruning there are at most two dangling ends. Let B(S) be the number of states that satisfy these constraints; it is quick to compute. Then
+
+  E_t ≤ |L_{t−1}|·m(n_back) ≤ B(S_{t−1})·m(n_back),
+
+where E_t is the number of edges at step t, L_{t−1} is the table of states going into the step, and m(n_back) = 1 + n_back + C(n_back, 2) is the number of edge subsets the DP tries. So U(σ) = Σ_t B(S_{t−1})·m(n_back,t) is an upper bound on the total edges. It is a sum of independent per-step terms, so its exact optimum over the DAG is a plain shortest path.
+
+**Ranking test.** This is the Spearman correlation between each cost and the realised edge counts over the 23–24 candidates at each n:
+
+| n | 58 | 59 | 60 | 61 | 62 | 63 | 64 |
+|---|---|---|---|---|---|---|---|
+| U | 0.82 | 0.87 | 0.60 | 0.66 | 0.75 | 0.73 | 0.77 |
+| V2, as optimised | 0.66 | 0.61 | 0.48 | 0.37 | 0.47 | 0.24 | 0.49 |
+| V2, as in the paper | 0.56 | 0.59 | 0.26 | 0.33 | 0.40 | 0.29 | 0.53 |
+
+U ranks better than V2 at every n. Two caveats:
+- **The bound is loose.** The real tables fill a median of 30% of B. For choosing an ordering, only the ranking matters.
+- **The pool can't show U's real benefit.** None of the candidates is U's own optimum, so picking from this pool, U chooses the same orderings V2 does.
+
+**V2 is coarse.** At n = 63 and 64, V2's ranks 1–3 have essentially the same V2 cost as its optimum, but 11–16% more edges.
+
+**Next steps, as in §7 of the note:**
+1. **Add the prefix set to the optimiser's per-step information.** This is a small change in kobayashi-pw, because B(S) needs the prefix S and not just the frontier. Then add `--kpw-cost edges` to optimise U exactly.
+2. **Run U's optimal ordering at n = 58–64** and compare its edge count with opt-v2's. Those runs take 10 s to about 10 min each on the M3 Pro.
+3. **Tighten B** if that helps, for example with Zhao Hui Du's endpoint test applied to future degrees. Each tightening is still a proved bound.
+
+Shall I implement step 1?
+
+Question
+========
+Implement step 1
+
+Answer
+======
+I've implemented step 1: `--kpw-cost edges` now finds the ordering that exactly minimizes the edge bound U over the DAG. In a first run at n = 58, that ordering produced 10% fewer edges than the best ordering in your study.
+
+**At n = 58** (one run, on my VM): finding the ordering took 1.5 s, and the DP gave the correct count.
+
+| ordering | edges | states |
+|---|---|---|
+| edges optimum | 76 M | 47.05 M |
+| opt-v2 (best in your study) | 84 M | 47.14 M |
+
+Edges here is the sum of the per-step `raw_M` values (counts in millions), the same measure as in your study. The state counts are essentially equal. This is a single n, so it needs the n = 58–64 runs on your machine before drawing conclusions.
+
+**What changed in kobayashi-pw:**
+- Each step of the optimiser can now see the prefix placed so far. That's what the bound needs: each frontier vertex's number of neighbours in the prefix. The new field has a default, so existing costs are unaffected.
+- The bound B and the new `edges` cost exist both in Python and in the DSL. With the DSL engine, the default, the cost is compiled to C.
+- New tests (41, all passing):
+  - B matches a direct enumeration of the possible states for small cases;
+  - the masks count is right;
+  - the DSL and Python optimisers give the same optimum on square-sum graphs (n = 16–30) and random graphs.
+- The existing DSL cost tests still pass, except two slow cases I couldn't finish in the VM: n = 30 in `test_equals_orders_optimize`, and the second brute-force case. They don't exercise the new code, but they're worth running on your machine.
+
+**What changed in hamiltonian:**
+- `ham_kpw` accepts the `edges` cost. With the `kopt` engine it is optimised in Python, since kopt has no such cost and an additive cost needs only one label per node.
+- The `--kpw-cost` help mentions it. The default is still `work`.
+- New test: for orderings at n = 20, 25, 30 and 34, every step's real edge count from the reference DP is at most that step's bound. `test_kpw.py` needed small changes and passes (66 passed, 10 skipped).
+
+Details are in §8 of `doc/state_model_design.md`.
+
+**Before you can use it.** Nothing is committed in either repo. hamiltonian pins kobayashi-pw to a git revision, so `uv run` will keep using the old version until you:
+1. commit and push the kobayashi-pw changes;
+2. run `uv lock --upgrade-package kobayashi-pw` in hamiltonian.
+
+Then this runs the comparison on the M3 Pro:
+```
+uv run count 58 64 --sort-merge --kpw-cost edges --kpw-engine dsl --verbose --instrument
+```
+Compare its total `raw_out` against opt-v2's at each n.
+
+Question
+========
+I tried `--kpw-cost edges` after rebuilding `kobayashi-pw` but I get
+the following error: ```cannot import name 'make_model_edges' from
+'kobayashi_pw.orders'
+(/Users/victorsmiller/Programming/Combinatorics/hamiltonian/.venv/lib/python3.13/site-packages/kobayashi_pw/orders.py). Did
+you mean: 'make_model_v7'?```
+
+Answer
+======
+Your hamiltonian environment is still installing the old version of kobayashi-pw, and the new code was never committed. Rebuilding kobayashi-pw doesn't reach it, for two reasons:
+
+- **The version is pinned.** hamiltonian's `pyproject.toml` fixes kobayashi-pw to GitHub commit `5f52863…`, and `uv run` installs exactly that commit.
+- **The new code isn't in any commit.** My kobayashi-pw changes (`orders.py`, `dsl/hampath.py` and the rest) are staged but not committed. `master` is still at `5f52863`, the same as `origin/master`.
+
+Also, `uv lock --upgrade-package kobayashi-pw` (my earlier suggestion) won't help on its own, because the pin is a fixed `rev`.
+
+**Option 1: use your local kobayashi-pw directly.** This is simplest while both repos are changing. `pyproject.toml` already has this option as a comment. Replace the `kobayashi-pw = { git = … }` line under `[tool.uv.sources]` with:
+```toml
+kobayashi-pw = { path = "../kobayashi-pw", editable = true }
+```
+then run:
+```
+cd ~/Programming/Combinatorics/hamiltonian
+uv sync
+uv run count 58 --sort-merge --kpw-cost edges --kpw-engine dsl --verbose --instrument
+```
+After that, edits in kobayashi-pw take effect immediately, with no reinstall.
+
+**Option 2: keep the git pin.** Commit and push kobayashi-pw first:
+```
+cd ~/Programming/Combinatorics/kobayashi-pw
+git add tests/test_edges_cost.py src/C/optcount.c tests/test_optcount.py doc/optcount.md data/optcount_sq.txt data/b_optcount_sq.txt
+git commit -m "Edge-bound ordering cost (make_model_edges, DSL add_edges); optcount"
+git push
+```
+Then in hamiltonian, set `rev = "<new commit hash>"` in `pyproject.toml` and run `uv lock && uv sync`.
+
+The `git add` line picks up the new untracked files: the edge-cost tests and the `optcount` files from last week. The modified files are already staged.
+
+I can't do either step from here. Git can't commit in your connected
+folders, and the environment has to be rebuilt on your Mac.
+
+Question
+========
+I changed `pyproject.toml` to unpin kobayashi-pw. Now it works.
+
+Answer
+======
+Good. Since kobayashi-pw is now an editable install, any change there takes effect in hamiltonian without reinstalling.
+
+Next is running the edges optimum at the study sizes on the M3 Pro:
+
+```
+uv run count 58 64 --sort-merge --kpw-cost edges --kpw-engine dsl --verbose --instrument
+```
+
+Compare its total `raw_out` (edges) with opt-v2's at each n. Use edges rather than time, because some study runs on this laptop were up to 3× slower with identical tables. When it's done, send the log and I'll put the comparison in §8 of the design note.
+
+Two things are still open:
+
+- **Committing the repos.** Both repos have uncommitted changes. With the editable install that doesn't affect your runs, but kobayashi-pw should be committed and pushed before you pin a git revision again.
+- **The default cost.** It's still `work`. I'd keep it until the n =
+  58–64 runs show whether `edges` beats V2. Then we pick one, and I'll
+  update the paper's ordering section to match.
+
+Question
+========
+I just ran n=63 on the m3pro/18GB with `--kpw-cost edges`. It took 377
+seconds as opposed to the previous best run on that machine of 580
+seconds.
+
+Answer
+======
+That's a substantial improvement: 377 s against your previous best of 580 s, about 35% less. It also beats every ordering in the study at n = 63. The study's best was opt-v2, which took 469 s with 4.89·10⁹ edges and 2.13·10⁹ states. The edges ordering is about 20% faster than that.
+
+Times on this laptop vary a lot, though. In the study at n = 63, two orderings that produce identical tables took 567 s and 1539 s. So the edge and state counts are the reliable comparison. If you save the log of this run (`--verbose --instrument` gives the `raw_out` lines), I'll pull out its edge and state totals and the peak table size, compare them with opt-v2 and the work-model ordering at n = 63, and record the result in §8 of the design note.
+
+If the edge count also comes out about 20% below opt-v2, then the
+bound U predicts real savings at production size and not only at n
+= 58. I'd then propose making `edges` the default cost, after the
+remaining sizes (58–62 and 64) confirm it.
+
+Question
+========
+The log is in `new_63_prune_edges.txt`
+
+Answer
+======
+The edge counts confirm the speedup is real: the new ordering does about 30% less work than the best ordering in the study, and about 45% less than the work-model ordering.
+
+| n = 63, M3 Pro | edges | states | peak table | DP time |
+|---|---|---|---|---|
+| edges optimum (this run) | 3.47·10⁹ | 1.57·10⁹ | 2.01·10⁸ | 377 s |
+| opt-v2 (best in the study) | 4.89·10⁹ | 2.13·10⁹ | 2.18·10⁸ | 469 s |
+| work model (your earlier run) | 6.25·10⁹ | 3.27·10⁹ | 1.76·10⁸ | 599 s |
+
+- **Edges:** 29% fewer than opt-v2 and 44% fewer than the work-model ordering. That's a bigger gain than at n = 58, where it was 10% fewer than opt-v2.
+- **States:** 27% fewer than opt-v2 and 52% fewer than the work-model ordering.
+- **Time:** the 20% saving against opt-v2 is less than the 29% drop in edges would suggest. This run cost 109 ns per edge against 96 for opt-v2, which is within this laptop's run-to-run variation.
+- **Peak table:** larger than the work-model ordering's, because the bound limits the total number of edges, not the peak. It still fit in memory without spilling. If the peak ever matters, the bound could be extended to cover it.
+
+I've added the table to §8 of the design note.
+
+This is one strong result, at n = 58 and now n = 63. The cost has no
+fitted parameters and is a proved bound, which makes it a natural
+default. I'd still run n = 59–62 and 64 with `--kpw-cost edges` before
+switching. That shows whether it beats opt-v2 at every size, and those
+runs are short except at 64. If it does, I'll make `edges` the default
+and update the paper. The ordering section would then state the cost
+as a proved bound on the edges of the state graph, include the study
+table, and correct the V2 history.
+  
+Question
+========
+Look at `new_67_prune_edges.txt` . That's an even better result.
+
+Answer
+======
+At n = 67 the edges ordering cut the DP time from 813 s to 484 s (40% less) compared with the work-model run, and the edge count fell by the same proportion.
+
+| n = 67, M3 Pro | edges | states | peak table | spilled | DP time |
+|---|---|---|---|---|---|
+| edges optimum | 4.71·10⁹ | 2.00·10⁹ | 2.12·10⁸ | 2.8 GB | 484 s |
+| work model (earlier run) | 8.18·10⁹ | 3.39·10⁹ | 2.82·10⁸ | 5.2 GB | 813 s |
+
+- **Time tracks edges.** The work per edge was about the same in both runs (103 and 99 ns), so the saving is all fewer edges. The time is now also lower than the earlier work-model runs at n = 64, 66 and 67, which took 811–867 s.
+- **Peak and spill fell too.** Unlike n = 63, where the peak table grew slightly, the peak dropped 25% here. The amount spilled to SSD fell from 5.2 GB to 2.8 GB.
+- **Only the work model to compare with.** The study stopped at n = 64, so there is no opt-v2 run at 67. At n = 63, the edges optimum beat opt-v2 by 29% in edges and the work model by 44%; the 42% gain here is over the work model.
+
+I've added the table to §8 of the design note.
+
+At both n = 63 and n = 67 the new ordering cut edges and states by 30–50%, and the time fell in proportion. That's enough for me to recommend making `edges` the default `--kpw-cost` now, rather than waiting for the remaining study sizes. The cost has no fitted parameters, it is a proved upper bound on the work, and it takes about 2 s to optimise. Shall I switch the default? Once you confirm, I'll also update the paper's ordering section:
+
+- the new cost and its bound;
+- the study table;
+- a note that the old V2 "failure" came from the annealing, not from
+  V2 itself.
+  
+Question
+========
+Switch to that as a default. It would be good if we could work out
+some sort of theoretical estimation of this. I understand that the
+connectivity of the graph is a little unusual. Can the graphop models
+give us a useful heuristic?
+
+Answer
+======
+`edges` is now the default cost. On the theory, I think the graphop limit won't help choose orderings at n ≈ 60–75, but it should give useful asymptotic predictions.
+
+**The switch.** `--kpw-cost` now defaults to `edges` in both `ham_count` and `ham_kpw.kpw_order`. The help text says why. The tests pass (72 passed, 10 skipped).
+
+**Why the bound works, and how tight it is.** The bound counts the states compatible with each frontier vertex's degree into the processed vertices. A vertex also needs enough unprocessed neighbours to reach degree 2, unless it ends the path. I added that second constraint to get a two-sided bound B₂, and checked it on your study data (n = 58–64):
+
+| bound | states / bound: median | 10–90% range | max |
+|---|---|---|---|
+| B (degrees into processed vertices only) | 0.30 | 0.10–0.56 | 0.81 |
+| B₂ (degrees on both sides) | 0.49 | 0.14–0.90 | **1.00** |
+
+B₂ is attained exactly at some steps, so for this graph it is the right first-order quantity. It doesn't rank orderings better than the current bound, though, so the optimiser keeps the current one. The remaining gap, the factor between 0.1 and 0.9, comes from which path ends can actually be joined: through the processed vertices on one side, and through the unprocessed ones on the other.
+
+**What the graphop can and can't give.** The limit object in the bounds paper has kernel κ(x,y) = 1/(2√(x+y)) plus the residue structure.
+
+- **Choosing orderings at our sizes: probably no help.** The bound already uses the exact local degrees of G_n. The limit only averages them, and loses the residue effects that make one ordering better than another at n ≈ 60–75.
+- **Asymptotics: plausibly yes.** Degrees grow like √n, and edges join far-apart positions (x + y ≈ k²/n), so the limit looks like an expander. That suggests three things:
+  1. **Pathwidth is linear in n.** The data fit pw/n ≈ 0.18–0.23 for 50 ≤ n ≤ 75 (for example 12/58, 14/61, 14/74, 15/75).
+  2. **The work grows like exp((c/2)·n log n).** With frontier width w ≈ cn, the bound grows like exp((w/2) log w). The number of paths H(n) grows like exp((n/2) log n + Cn), so the DP's exponent is about c ≈ 0.2 times that of brute-force counting. This is a heuristic: it assumes pw = Θ(n) and that the bound stays a roughly constant fraction full.
+  3. **The gap should shrink with n.** In the random-graph version of the limit, any two frontier ends are joined by many paths, so almost every degree-compatible state should be reachable. Our data (n = 58–64) don't show a trend yet.
+
+The details are in §9 of `doc/state_model_design.md`.
+
+**Possible next steps on the theory:**
+1. Compute the continuum vertex-separation constant for κ and compare it with pw/n ≈ 0.2.
+2. Fit log(edges) against (w/2) log w over n = 50–75 to test the growth law.
+3. Try to prove pw(G_n) = Ω(n) from an expansion property of the square-sum graphs. That would be a real theorem in its own right, and it would make the asymptotic work estimate more than a heuristic.
+
+I'd start with 2, since it uses only data we already have. Shall I go
+ahead?
+
+Question
+========
+Start with (2) and then try (3).
+
+Answer
+======
+I've done (2) and made a start on (3). The growth law holds, and pathwidth growing linearly in n looks provable. The proof is complete except for two standard circle-method estimates, which I've stated but not written out in full. First, a correction to what I told you this morning.
+
+**Correction: the edges ordering doesn't beat V2 everywhere.** My n = 58 and n = 63 edge counts were wrong. In the merge path these runs used, the `raw_out=` line counts entries after each worker has already removed its own duplicates. The study's edge counts come from the `dedup_stages: raw=` line, which counts everything generated. Compared on the same measure:
+
+| n | edges ordering | opt-v2 | ratio |
+|---|---|---|---|
+| 58 | 99 M | 84 M | **1.18** |
+| 59 | 150 M | 153 M | 0.98 |
+| 63 | 4.04·10⁹ | 4.89·10⁹ | 0.83 |
+
+Against the old default (the work model) it is still far better: 0.58 at n = 63 and 0.60 at n = 67. Against V2 it is mixed at small n. U is an upper bound, not an estimate, so its optimum needn't minimise the true number of edges. I've corrected §8 of the design note and kept `edges` as the default, since the comparison that mattered for the switch was against the work model.
+
+To avoid this happening again, `--instrument` now prints an exact `edges=E states=S` line per step. That's a small change to `ham_dp_c.c`. At n = 40 it matches the Python reference DP at every step. The old "…M" figures are rounded down to whole millions per step, so they undercount small runs by 10–30%.
+
+**(2) Growth law.** I ran the edges ordering on the VM at n = 30–59 with exact counts (logs in `data/edges_growth/`), and added your n = 63 and 67 runs:
+
+- **The bound tracks the real work.** Fitting log E against log U over n = 40–67 gives slope 1.02 with an rms error of 0.27, i.e. within a factor of 1.3. That's across 4.5 orders of magnitude in E. Here E is the edge count and U the bound evaluated on the same ordering; E/U is about 0.2–0.25 for n ≥ 44.
+- **Against pathwidth alone,** log E against (pw/2) log pw has slope 0.98, as the law predicts, but the error grows to a factor of about 2. The extra scatter comes from how many steps the ordering spends at full width, which ranges from 14 to 36.
+
+So asymptotically, the work comes down to the pathwidth and how long the full-width plateau lasts.
+
+**(3) Linear pathwidth.** The written-up proof sketch is in `doc/pathwidth_linear.md`.
+
+- **The claim:** pw(G_n) ≥ (c − o(1))·n with c = (1 − 1/√2)/(8√2) ≈ 0.026.
+- **From cut to pathwidth.** Take the first half S of any ordering. Every edge leaving S starts at a frontier vertex, and every vertex has degree at most √n + 1. So pw ≥ e(S, S^c)/(√n + 1), and it's enough to show every half-size set has a cut of order n^{3/2}.
+- **The cut bound.**
+  1. Weight each square k² by 2k, so the squares have density about 1.
+  2. The major arcs then contribute |A||A^c| plus correction terms, which are Gauss sums times F(a/q)², where F is the Fourier transform of A.
+  3. Two facts control the correction terms. First, |G(a,q)|/q ≤ 1/√2 for every q ≥ 2, with equality at q = 4. Second, the large sieve bounds Σ|F(a/q)|² by |A||A^c| + o(n²).
+  4. Together these give a cut of at least (1 − 1/√2)·|A||A^c|, up to normalisation.
+
+  The factor 1 − 1/√2 is exactly the spectral gap of the profinite part of the graphop limit, so the graphop is doing real work here.
+- **What isn't written out:** Weyl's inequality on the minor arcs, and the major-arc approximation.
+- **Numerical check at n = 20,000.** The smallest cut I found, among residue-class sets, intervals and a random half, is 0.276 against the proof's bound of 0.104. It comes from the residue classes {0, 1} mod 4, exactly where the Gauss sum reaches 1/√2.
+
+**Caveats:**
+- **The constant is weak.** The data give pw/n ≈ 0.2, against the proven ≈ 0.026. The losses come from dividing by the maximum degree and from the cruder weight. The note lists three ways to improve it.
+- **No matching upper bound.** That pw = O(n) with c ≈ 0.2 is supported only by the data up to n = 75.
+- **The consequence for the DP is conditional.** Any ordering then has a step where the bound on states is exp(Ω(n log n)). That the DP actually has to store that many states also needs the tables to stay a constant fraction full, which so far is only observed.
+
+The natural next step is to finish the circle-method estimates
+properly, which would make this a theorem for the bounds paper.
+
+Question
+========
+Finish the circle method estimate
+
+Answer
+======
+The circle-method estimate is now done, so pw(G_n) ≥ (c − o(1))·n with c = (1 − 1/√2)/(8√2) ≈ 0.0259 is a theorem, with an explicit power-saving error term. The 4-page note is `doc/Papers/pathwidth_linear.pdf`. It compiles cleanly against `square_sum.bib`, to which I added the large-sieve paper and Vaughan's book.
+
+**How the proof goes:**
+
+1. **From the cut to pathwidth.** Take the first half of an optimal ordering. Every edge leaving it starts at a frontier vertex, and every degree is at most √n + 1. So pw ≥ e(S, S^c)/(√n + 1), and it's enough to bound the cut of every half-size set from below.
+2. **Reduction to a quadratic form.** I count only edges whose sum is a square k² ≤ K², K = ⌈√(2n)⌉, and give each weight 2k. That loses at most a factor 2K, and the squares then have density about 1. With u = 1_A − ½, the indicator of a crossing pair is 1_A(x)1_{A^c}(y) = ¼ + ½(u(x) − u(y)) − u(x)u(y). The middle term cancels because the weight is symmetric in x and y. So the weighted cut is n²/4 + O(n^{3/2}) minus Σ_u = Σ u(x)u(y)·λ(x+y). This step replaces the Fourier sketch I gave earlier.
+3. **Main lemma: |Σ_u| ≤ (1/√2)·n²/4 + O(n^{2−δ}).** With Q = n^{1/10}:
+   - **Minor arcs.** Weyl's inequality (Vaughan, Lemma 2.4), with partial summation for the weight 2k, gives sup|T| ≪ n^{1−1/40+ε}.
+   - **Major arcs.** T = (G(a,q)/q)·J(β) + O(QK), proved directly by splitting k into residue classes mod q.
+   - **Tails.** I replace J by the discrete sum V_M with M > 2n. Then ∫₀¹ U(a/q+β)²V_M(β)dβ = U(a/q)² holds exactly. The parts outside the arcs are controlled by the Q⁻²-spacing of the fractions a/q and by |G(a,q)| ≤ √(2q); they come to O(n^{2−1/20}).
+   - **The main term.** It is Σ_q Σ_a (G(a,q)/q)·U(a/q)². The q = 1 term is (Σu)² ≤ ¼, because |A| = ⌊n/2⌋. For q ≥ 2, |G(a,q)|/q ≤ 1/√2, with equality only when 4 | q. The large sieve then bounds what's left by (1/√2)(n + Q²)·n/4.
+4. **Error term.** Any δ < 1/40 works.
+
+**Two things to know:**
+- **The constant is weak.** It is 0.026, against pw/n ≈ 0.2 in the data. Most of the loss comes from dividing by the maximum degree; the rest comes from replacing the density 1/(2√(x+y)) by its minimum. The upper bound pw = O(n) is trivial, so the true constant is still open.
+- **It doesn't prove the DP is slow.** Any frontier DP has to pass a width of at least cn, where up to exp(Ω(n log n)) states are possible. That the tables actually fill a constant fraction of that is only observed (about 20%), not proved.
+
+The proof stands alone, but it would fit naturally in the bounds paper
+next to the graphop section. There the factor 1 − 1/√2 reads as the
+spectral gap of the profinite part. Shall I add it there?
+
+Question
+========
+Yes, add it there.
+
+Answer
+======
+I've added the linear-pathwidth result to the bounds paper, in both `square_sum_bounds.tex` and `square_sum_bounds_long.tex`. The short version compiles cleanly (22 pages, no undefined references or overfull boxes). I couldn't compile the long version here because this machine lacks `algorithm.sty`, so it still needs a run on yours. It has the same edits and inputs the new appendix after `app_limits_long`.
+
+**What's in the main text** (new §4.2, "Edge expansion and pathwidth", at the end of the limit-objects section):
+- **Opening paragraph:** explains the factor 1 − 1/√2 as the spectral gap of the profinite part of Λ. The largest normalized Gauss sum is 1/√2, attained exactly when 4 | q, and the archimedean part κ is bounded below on [0,1]². The theorem below does not depend on Conjecture 4.4.
+- **Theorem 4.5:** every half of [n] has at least (1−1/√2)/(8√2)·n^{3/2}(1−O(n^{−δ})) edges to the other half, for some absolute δ > 0. I didn't state a specific δ, since the proof doesn't fix one.
+- **Corollary 4.6:** pw(G(n)) ≥ 0.0259n(1−o(1)).
+- **The mod-4 check:** at n = 20000 the set {x ≡ 0,1 mod 4} has half the cut of a random half. Dividing by ¼n^{3/2}, that's 0.276 against 0.552, while the theorem gives 0.104. A sentence ties this to Proposition 4.2, where the same modulus defeats κ.
+- **Remark 4.7** ties the result to the exact counts:
+  - For 50 ≤ n ≤ 75 the orderings used have width between 0.17n and 0.23n (15 at n = 75). Our logs don't say whether every one of those widths is exact pathwidth, so the text doesn't claim it.
+  - About equal losses come from the cut bound (0.104 vs 0.276) and from dividing by the degree √n.
+  - Any frontier DP must pass a frontier of linear width, where up to exp(Ω(n log n)) states are possible.
+  - That a constant fraction of those states actually occurs is observed in our runs, not proved.
+
+**Also changed:**
+- **New appendix `app_expansion.tex`:** Appendix B, "Proof of Theorem 4.5 and Corollary 4.6", adapted from `pathwidth_linear.tex`. Its labels are prefixed `exp:` so they can't clash with the paper's, and the local macros are replaced by standard commands.
+- **Introduction:** a new item in the Results list cites the theorem and corollary.
+- **Citation:** the short paper has no algorithms appendix, so there the exact counts cite `MillerEngineering`. The long version cites both that appendix and `MillerEngineering`.
+
+`pathwidth_linear.tex` is still there as a standalone note. The
+rebuilt `square_sum_bounds.pdf` is in `doc/Papers`. Since I can't
+delete files in your folder, I moved my preview images to
+`doc/Papers/_to_delete/` for you to remove.
+
+
 
 
