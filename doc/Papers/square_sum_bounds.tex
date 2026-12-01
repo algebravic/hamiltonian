@@ -83,6 +83,10 @@ and $25$ is the smallest square that works. There is also a heuristic reason
 \item (\cref{prop:mod4}) The rescaled graphs $\sqrt n\,G(n)$ do not converge in cut norm to
 $\kappa(x,y)=1/(2\sqrt{x+y})$. We propose a limit on $[0,1]\times\Zhat$
 (\cref{conj:limit}).
+\item (\cref{thm:cutexp,cor:pw}) Every half of $[n]$ meets at least
+$\frac{1-1/\sqrt2}{8\sqrt2}n^{3/2}(1-o(1))$ edges of $G(n)$ crossing to the other half, so
+$\operatorname{pw}(G(n))\ge(0.0259-o(1))\,n$. The constant $1-1/\sqrt2$ is the spectral gap of the
+profinite part of the proposed limit, and the proof is by the circle method.
 \item (\cref{conj:asymp}) $\log\Ham(n)=\log n!-\frac n2\log n+Cn+o(n)$ with
 $C\approx-0.632538$. The prediction is compared with data in \cref{tab:resid}. Rigorously,
 $\log\Ham(n)\le\frac n2\log n+(B-1)n+o(n)$ with
@@ -412,6 +416,56 @@ The archimedean part is scale-covariant: $\kappa(sx,sy)=s^{-1/2}\kappa(x,y)$.
 This is reminiscent of graphex models for sparse graphs \cite{VeitchRoy,BCCH}, but
 $G(\infty)$ is not exchangeable.
 
+\subsection{Edge expansion and pathwidth}\label{sec:expansion}
+
+The profinite part of $\Lambda$ has a spectral gap. The operator
+$f\mapsto\mathbb E_{s\sim\sigma}f(s-\alpha)$ on $L^2(\Zhat)$ acts on the character
+$\alpha\mapsto\mathrm e(\xi\alpha)$, $\xi=a/q$ with $(a,q)=1$, through the normalized Gauss sum
+$q^{-1}G(a,q)$, where $G(a,q)=\sum_{r\bmod q}\mathrm e(ar^2/q)$ and $\mathrm e(t)=e^{2\pi it}$.
+For $q\ge2$ this has modulus at most $1/\sqrt2$, with equality exactly when $4\mid q$.
+The archimedean part $\kappa$ is bounded below on $[0,1]^2$. Together these suggest that
+$G(n)$ is an edge expander at the scale $n^{3/2}$. The following theorem proves this
+unconditionally, without \cref{conj:limit}, by the circle method.
+
+\begin{theorem}\label{thm:cutexp}
+For every $A\subseteq[n]$ with $|A|=\lfloor n/2\rfloor$, the number of edges of $G(n)$
+between $A$ and $[n]\setminus A$ is at least
+\[
+\frac{1-1/\sqrt2}{8\sqrt2}\,n^{3/2}\,\bigl(1-O(n^{-\delta})\bigr)
+\]
+for some absolute constant $\delta>0$.
+\end{theorem}
+
+\begin{corollary}\label{cor:pw}
+$\operatorname{pw}(G(n))\ \ge\ \dfrac{1-1/\sqrt2}{8\sqrt2}\,n\,\bigl(1-O(n^{-\delta})\bigr)
+\approx 0.0259\,n$.
+\end{corollary}
+
+The proofs are in \cref{app:expansion}. The constant $1-1/\sqrt2$ is the spectral gap
+just described, and the residue classes modulo~$4$ come close to it. This is the same
+modulus that defeats $\kappa$ in \cref{prop:mod4}. At $n=20000$ the set
+$\{x\equiv0,1\pmod4\}$ has half the cut of a random half: dividing by $\frac14n^{3/2}$, the
+values are $0.276$ and $0.552$, while \cref{thm:cutexp} gives $0.104$. It was the
+smallest among the residue-class sets, intervals and random halves we tried.
+
+\begin{remark}[pathwidth and the exact counts]\label{rem:pw}
+The exact values of $\Ham(n)$ for $n\le75$ come from a frontier dynamic program along
+pathwidth-optimal orderings \cite{MillerEngineering}.
+\begin{itemize}
+\item \textbf{The data.} For $50\le n\le75$ the orderings used have width between $0.17n$
+and $0.23n$; for example, width $15$ at $n=75$.
+\item \textbf{The theorem.} \Cref{cor:pw} shows that linear growth is forced, although
+with a much smaller constant. The loss is split between the cut bound ($0.104$ against the
+observed $0.276$ above) and the division by the maximum degree $\sqrt n$.
+\item \textbf{Consequence.} Every frontier dynamic program for $G(n)$, whatever ordering
+it uses, passes through a frontier of width at least $(0.0259-o(1))\,n$. There the number
+of possible boundary states is $\exp\bigl((\tfrac12+o(1))\,w\log w\bigr)$ at width $w$, that is
+$\exp\bigl(\Omega(n\log n)\bigr)$.
+\item \textbf{What is not proved.} That a constant fraction of these states actually occurs
+is observed in our runs, not proved.
+\end{itemize}
+\end{remark}
+
 \section{A conjectural asymptotic for $\Ham(n)$}\label{sec:heuristic}
 
 \begin{heuristic}\label{heu:first}
@@ -600,6 +654,7 @@ Claude (Anthropic), and should be checked independently.
 
 \appendix
 \input{app_limits}
+\input{app_expansion}
 
 \bibliographystyle{amsplain}
 \bibliography{square_sum}
