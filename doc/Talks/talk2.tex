@@ -138,7 +138,7 @@
 \textbf{\color{midblue}Results and Lessons}
 \begin{itemize}
   \item $n=61$: 97\,min, $<$2\,GB (laptop)
-  \item $n\le 75$: 768\,GB, 64 cores
+  \item $n\le 76$: 768\,GB, 64 cores
   \item What still needs checking
 \end{itemize}
 \end{columns}
@@ -1040,7 +1040,7 @@ Single runs; counts identical (3711439128718).
 \begin{itemize}
   \item Main message: the iterations compound, and the lessons apply beyond this DP.
   \item Progression for $n=58$ and the $n=61$ profile (2 min): profile per step; 65\% of the $n=61$ time is in four steps.
-  \item Results to $n=75$ (2 min): say that the per-$n$ times on this slide come from different code versions; the counts are the point.
+  \item Results to $n=76$ (2 min): say that the per-$n$ times on this slide come from different code versions; the counts are the point.
   \item Lessons (3 min, two slides): pick three or four; end with ``an answer at a new boundary is a conjecture''.
   \item Thank-you slide: questions.
 \end{itemize}}
@@ -1147,7 +1147,7 @@ Step & $f_s$ & $\nb$ & In & Out & Time \\
 \end{columns}
 \end{frame}
 
-\begin{frame}{Sort--Merge Results: $n\le 75$ on 768\,GB / 64 Cores}
+\begin{frame}{Sort--Merge Results: $n\le 76$ on 768\,GB / 64 Cores}
 \footnotesize
 \begin{columns}[c]
 \column{0.56\textwidth}
@@ -1174,20 +1174,21 @@ $n$ & width & $|\mathrm{Ham}(G_n)|$ & DP time \\
 74 & 14 & 2{,}176{,}025{,}661{,}130{,}535{,}741 & 3449\,s \\
 \rowcolor{accent!12}
 75 & 15 & 9{,}231{,}885{,}593{,}047{,}053{,}408$^\dagger$ & 1047\,s \\
+\rowcolor{accent!12}
+76 & 15 & 28{,}772{,}434{,}214{,}332{,}904{,}622$^\ddagger$ & 1036\,s \\
 \bottomrule
 \end{tabular}}
 
 \vspace{0.05cm}
 {\tiny $^\dagger$ current code with pruning; a second ordering ($V_7$, 963\,s) gives the same count; the April value was withdrawn. DP time excludes the ordering
-(MaxSAT + annealing: 5--37\,min). $n\le 74$: April 13 code. Later code (in-place
+(MaxSAT + annealing: 5--37\,min). $^\ddagger$ edge-count ordering; $V_7$ (1545\,s) agrees. $n\le 74$: April 13 code. Later code (in-place
 introduce, 16-byte entries) did $n=74$ in 945\,s.}
 
 \column{0.40\textwidth}
 \textbf{Scale}
 \begin{itemize}
   \item width 14: peak $\approx 8\cdot10^8$ states, 0--3 steps spilled to SSD
-  \item width 15 ($n=75$, with pruning): peak $1.2\cdot10^9$ states,
-        nothing spilled
+  \item width 15 ($n=75$, pruned): peak $1.2\cdot10^9$ states, none spilled
 \end{itemize}
 
 \vspace{0.1cm}
@@ -1198,9 +1199,9 @@ introduce, 16-byte entries) did $n=74$ in 945\,s.}
 \end{itemize}
 
 \vspace{0.1cm}
-\begin{exampleblock}{$n=75$ confirmed}
+\begin{exampleblock}{$n=75$ and $76$ confirmed}
   Two optimal orderings (differing in 71 of 75 positions) give the same count.
-  $H(75)/H(74)\approx 4.24$ (the withdrawn April value gave $\approx 300$).
+  $H(75)/H(74)\approx 4.24$ (the withdrawn April value gave $\approx 300$). Same for $n=76$.
 \end{exampleblock}
 \end{columns}
 \end{frame}
@@ -1309,7 +1310,7 @@ orderings agree on the corrected count.
       $\xrightarrow{\text{rsort}}$ cache locality
       $\xrightarrow{\text{free()}}$ OS page reclaim
       $\xrightarrow{\text{sort--merge}}$ parallel\\[5pt]
-      \textcolor{lightblue}{$n=61$ in 97 minutes on a laptop; $n\le 75$ on 64 cores}};
+      \textcolor{lightblue}{$n=61$ in 97 minutes on a laptop; $n\le 76$ on 64 cores}};
     \end{tikzpicture}
 
     \vspace{0.4cm}

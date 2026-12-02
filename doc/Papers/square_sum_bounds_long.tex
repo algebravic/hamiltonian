@@ -49,7 +49,7 @@ survives in the limit, which naturally lives on $[0,1]\times\Zhat$ as a singular
 measure. A first-moment computation in this limit predicts
 $\log \Ham(n) = \log n! - \tfrac n2\log n + Cn + o(n)$ with
 $C=-0.632538\ldots$ given by a Schr\"odinger (entropic transport) problem. This is
-consistent with exact counts for $15\le n\le 75$ to within $O(1)$, and lies
+consistent with exact counts for $15\le n\le 76$ to within $O(1)$, and lies
 just below the rigorous Bregman upper bound, whose constant is $B=-0.614954\ldots$.
 The results of \cref{sec:lift,sec:moves} are theorems
 (with computer-verified certificates); those of \cref{sec:limits,sec:heuristic,sec:superexp}
@@ -69,7 +69,7 @@ of recreational mathematics. They exist exactly for $n\in\{15,16,17,23\}$ and al
 for all $n\ge32$, is due to Gerbicz \cite{Gerbicz}, by a combination of
 construction and computation; see also \cite[Appendix]{BerlekampGuy}.
 The number $\Ham(n)$ of undirected Hamiltonian paths is OEIS A071983
-\cite{OEIS-A071983}. Exact values are known for $n\le 75$; they were computed by a frontier dynamic program along an exact pathwidth ordering
+\cite{OEIS-A071983}. Exact values are known for $n\le 76$; they were computed by a frontier dynamic program along an exact pathwidth ordering
 (\cref{alg:frontier}; cf.\ \cite{Pettersson}) and are listed in \cref{tab:counts} (\cref{app:data}).
 
 Since $G(n)$ is an induced subgraph of $G(n+1)$, the graphs form a nested
@@ -455,11 +455,11 @@ values are $0.276$ and $0.552$, while \cref{thm:cutexp} gives $0.104$. It was th
 smallest among the residue-class sets, intervals and random halves we tried.
 
 \begin{remark}[pathwidth and the exact counts]\label{rem:pw}
-The exact values of $\Ham(n)$ for $n\le75$ come from a frontier dynamic program along
+The exact values of $\Ham(n)$ for $n\le76$ come from a frontier dynamic program along
 pathwidth-optimal orderings (\cref{app:algorithms}; \cite{MillerEngineering}).
 \begin{itemize}
-\item \textbf{The data.} For $50\le n\le75$ the orderings used have width between $0.17n$
-and $0.23n$; for example, width $15$ at $n=75$.
+\item \textbf{The data.} For $50\le n\le76$ the orderings used have width between $0.17n$
+and $0.23n$; for example, width $15$ at $n=75$ and $n=76$.
 \item \textbf{The theorem.} \Cref{cor:pw} shows that linear growth is forced, although
 with a much smaller constant. The loss is split between the cut bound ($0.104$ against the
 observed $0.276$ above) and the division by the maximum degree $\sqrt n$.
@@ -581,15 +581,15 @@ $\log d/d$ with $d\asymp\sqrt n$.
 $n$ & 15 & 25 & 30 & 35 & 40 & 45 & 50 & 55 & 60 & 65 & 70\\
 $r(n)$ & $+1.24$ & $-0.57$ & $-2.68$ & $+0.89$ & $-1.81$ & $+0.10$ & $-1.18$ & $-0.87$ & $-1.81$ & $+0.34$ & $-1.82$\\
 \midrule
-$n$ & 71 & 72 & 73 & 74 & 75\\
-$r(n)$ & $-1.18$ & $-1.50$ & $-1.12$ & $-0.75$ & $-0.34$\\
+$n$ & 71 & 72 & 73 & 74 & 75 & 76\\
+$r(n)$ & $-1.18$ & $-1.50$ & $-1.12$ & $-0.75$ & $-0.34$ & $-0.25$\\
 \bottomrule
 \end{tabular}
 \caption{Residuals $r(n)=\log\Ham(n)-\bigl[\log(n!/2)-\frac{n-1}2\log n+Cn\bigr]$
-(natural logarithms), computed from \cref{tab:counts}; all values are in \cref{tab:residfull}. For $15\le n\le75$ (all $n$
-with $\Ham(n)>0$), $r(n)\in[-2.68,1.24]$, while $\log\Ham(75)\approx43.7$. On
-$40\le n\le75$ the mean is $-0.69$ and the standard deviation $0.71$. A least-squares
-fit $r=a\log n+b$ gives $a\approx-0.9$, which is consistent with an extra $-\log n$
+(natural logarithms), computed from \cref{tab:counts}; all values are in \cref{tab:residfull}. For $15\le n\le76$ (all $n$
+with $\Ham(n)>0$), $r(n)\in[-2.68,1.24]$, while $\log\Ham(76)\approx44.8$. On
+$40\le n\le76$ the mean is $-0.67$ and the standard deviation $0.70$. A least-squares
+fit $r=a\log n+b$ gives $a\approx-0.7$, which is consistent with an extra $-\log n$
 term, but the range is short.}
 \label{tab:resid}
 \end{table}
@@ -602,7 +602,9 @@ version of this paper suggested rechecking it. It was wrong: $n=75$ is the first
 with frontier width $15$, which needs $16$ slots during a step, and the state encoding
 then in use had only $15$. With a corrected encoding, two runs with different optimal
 orderings give $\Ham(75)=9231885593047053408$, so $\Ham(75)/\Ham(74)\approx4.24$ and
-$r(75)=-0.34$. The prediction flagged the error before it was found in the code.
+$r(75)=-0.34$. The prediction flagged the error before it was found in the code. The next
+value, $\Ham(76)=28772434214332904622$ (again confirmed by two different optimal orderings), has
+$\Ham(76)/\Ham(75)\approx3.12$ and $r(76)=-0.25$.
 \end{remark}
 
 \section{Towards superexponential lower bounds}\label{sec:superexp}
@@ -651,7 +653,7 @@ by data in \cref{app:data}, as follows.
 \toprule
 statement & procedure & data\\
 \midrule
-exact counts $\Ham(n)$, $n\le75$ & \cref{alg:frontier} & \cref{tab:counts}\\
+exact counts $\Ham(n)$, $n\le76$ & \cref{alg:frontier} & \cref{tab:counts}\\
 glue arrangements; \cref{prop:t3} & \cref{alg:glue} & \cref{tab:glue}, \cref{app:data-glue}\\
 \cref{thm:main}, \cref{cor:seeds} & \cref{alg:lift,alg:moves,alg:certificate} & \cref{app:data-cert}, \cref{tab:liftcheck}\\
 seed statistics & \cref{alg:seeds,alg:moves} & \cref{tab:seeds}\\
