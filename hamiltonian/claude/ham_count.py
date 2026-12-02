@@ -38,6 +38,7 @@ Options
   --graph FILE     Read graph from a DIMACS file instead of building G_n.
   --ordering M     kpw (default), maxsat, or bfs.
   --prune P        (sort-merge) drop (default), report or none.
+  --no-dangling-check  Keep states with > 2 path ends (default: discard them).
   --kpw-cost C     (kpw) edges (default: bound on DP state-graph edges), work, v7 or v2.
   --no-pw          Alias for --ordering bfs.
   --no-refine      Skip the SA refinement step.
@@ -393,6 +394,11 @@ def parse_args():
                         "can no longer become a Hamiltonian path; report keeps them and "
                         "prints the number of dead states per step (diagnostic, slower "
                         "than none); none turns it off.  The count is the same.")
+    p.add_argument("--no-dangling-check", action="store_true",
+                   help="Keep states with more than two dangling chain ends (ends of the "
+                        "Hamiltonian path) instead of discarding them at elimination "
+                        "(doc/key17_design.md §2a).  Such states can never complete, so the "
+                        "count is the same; this restores the behaviour before 2026-12-02.")
     p.add_argument("--worker-cap", choices=["auto", "fixed"], default="auto",
                    help="(sort-merge only) Worker buffer size: auto (default) chooses it per "
                         "step from a sampled estimate of the step's output and the RAM "
@@ -457,9 +463,11 @@ def parse_args():
                    help="Recompile the DP library even if a cached build exists. "
                         "(List / clear the cache: python -m hamiltonian.claude.ham_dp_c "
                         "--list-cache / --clear-cache.)")
-    p.add_argument("--dp-variant", choices=["key16", "legacy15"], default=None,
-                   help="State-key implementation: key16 (default, 16 frontier slots) "
-                        "or legacy15 (the original 15-slot key with flag bits).")
+    p.add_argument("--dp-variant", choices=["key16", "key17", "legacy15"], default=None,
+                   help="State-key implementation.  Default: automatic, key16 (16 frontier "
+                        "slots) when the ordering needs at most 16 slots during a step, "
+                        "key17 (17 slots, sort-merge only; doc/key17_design.md) when it "
+                        "needs 17.  legacy15: the original 15-slot key with flag bits.")
     p.add_argument("--machine-yaml", default=None, metavar="PATH",
                    help="Path to machine.yaml produced by tune_params.py "
                         "(e.g. machine_m3pro.yaml). Overrides the default "
@@ -686,6 +694,7 @@ def _run_one(label, n_vertices, G, adj, args, use_pw):
             spill_dir=getattr(args, 'spill_dir', None),
             prune=getattr(args, 'prune', 'drop'),
             worker_cap=getattr(args, 'worker_cap', 'auto'),
+            dangling_check=not getattr(args, 'no_dangling_check', False),
             crt_snap_bytes=(None if getattr(args, 'crt_snap_gb', None) is None
                             else int(args.crt_snap_gb * (1 << 30))),
         )
@@ -697,6 +706,7 @@ def _run_one(label, n_vertices, G, adj, args, use_pw):
             checkpoint_secs=args.checkpoint_interval,
             load_factor=args.load_factor,
             count_cycles=_cc,
+            dangling_check=not getattr(args, 'no_dangling_check', False),
         )
     t_dp = time.time() - t_dp
 

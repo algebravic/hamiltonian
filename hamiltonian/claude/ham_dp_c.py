@@ -50,25 +50,60 @@ import os, hashlib, math, subprocess, tempfile, cffi
 
 import pathlib as _pathlib
 _HERE = _pathlib.Path(__file__).parent
-# C source variants.  "key16" (default): 16 frontier slots, no flag bits
-# (ham_dp_c.c).  "legacy15": the original 15-slot key with the NC/MARKER flag
-# bits (ham_dp_c_legacy15.c), kept for comparison and as a fallback.
-_C_VARIANTS = {"key16": ("ham_dp_c.c", 16), "legacy15": ("ham_dp_c_legacy15.c", 15)}
+# C source variants: (source file, frontier slots, extra -D defines).
+#   "key16" (default): 16 slots, u64 key, no flag bits (ham_dp_c.c).
+#   "key17": the same source with -DHAM_KEY17: u128 working key, 17 slots,
+#            stored keys packed into 63 bits; sort-merge only
+#            (doc/key17_design.md).
+#   "legacy15": the original 15-slot key with the NC/MARKER flag bits
+#            (ham_dp_c_legacy15.c), kept for comparison and as a fallback.
+_C_VARIANTS = {"key16": ("ham_dp_c.c", 16, {}),
+               "key17": ("ham_dp_c.c", 17, {"HAM_KEY17": 1}),
+               "legacy15": ("ham_dp_c_legacy15.c", 15, {})}
 _C_VARIANT = os.environ.get("HAM_DP_VARIANT", "key16")
 if _C_VARIANT not in _C_VARIANTS:
     raise ValueError(f"HAM_DP_VARIANT must be one of {sorted(_C_VARIANTS)}")
 C_SOURCE = (_HERE / _C_VARIANTS[_C_VARIANT][0]).read_text()
+# An explicitly chosen variant is used as is; otherwise the sort-merge DP
+# picks key16 or key17 from the ordering's in-step width (_auto_variant).
+_VARIANT_PINNED = "HAM_DP_VARIANT" in os.environ
 
 
-def set_c_variant(name: str) -> None:
-    """Select the C implementation: "key16" (default) or "legacy15"."""
-    global _C_VARIANT, C_SOURCE, _LIB_CACHE, MAX_STATE_SLOTS
-    if name not in _C_VARIANTS:
-        raise ValueError(f"variant must be one of {sorted(_C_VARIANTS)}")
+def _use_variant(name: str) -> None:
+    global _C_VARIANT, C_SOURCE, MAX_STATE_SLOTS
     _C_VARIANT = name
     C_SOURCE = (_HERE / _C_VARIANTS[name][0]).read_text()
     MAX_STATE_SLOTS = _C_VARIANTS[name][1]
+
+
+def set_c_variant(name: str) -> None:
+    """Select the C implementation explicitly: "key16", "key17" or "legacy15".
+    This disables the automatic key16/key17 choice."""
+    global _LIB_CACHE, _VARIANT_PINNED
+    if name not in _C_VARIANTS:
+        raise ValueError(f"variant must be one of {sorted(_C_VARIANTS)}")
+    _use_variant(name)
+    _VARIANT_PINNED = True
     _LIB_CACHE = {}
+
+
+def set_c_variant_auto() -> None:
+    """Return to the automatic key16/key17 choice (the default)."""
+    global _VARIANT_PINNED
+    _VARIANT_PINNED = False
+    _use_variant("key16")
+
+
+def _auto_variant(width: int) -> None:
+    """Unless a variant was chosen explicitly, use key16 when the ordering
+    needs at most 16 slots during a step and key17 when it needs 17."""
+    if _VARIANT_PINNED:
+        return
+    want = "key16" if width <= 16 else "key17"
+    if want != _C_VARIANT:
+        import sys
+        print(f"# ham_dp_c: in-step width {width}: using variant {want}", file=sys.stderr)
+        _use_variant(want)
 
 # ---------------------------------------------------------------------------
 # Cache geometry detection and compile-time constant derivation
@@ -538,6 +573,7 @@ def _get_lib():
     # so that recompilation happens automatically on a different machine.
     l1d, l2, l3, cl = _detect_cache_sizes()
     consts = _derive_build_constants(l1d, l2, l3, cl)
+    consts.update(_C_VARIANTS[_C_VARIANT][2])      # e.g. -DHAM_KEY17=1
 
     cc = _compiler()
     flags = _build_flags(consts)
@@ -623,6 +659,9 @@ def _get_lib():
         void sm_set_word_bits(int b);
         void sm_set_spill_dir(const char *dir);
         void sm_set_prune_mode(int m);
+        void sm_set_dangling_check(int on);
+        uint64_t skey_pack_test(uint64_t lo, uint64_t hi);
+        void skey_unpack_test(uint64_t s, uint64_t *lo, uint64_t *hi);
         void sm_set_cap_policy(int automatic, uint64_t cap_min, uint64_t max_runs);
         void sm_set_crt(const uint64_t *moduli, int k, uint64_t snap_bytes);
         int  sm_crt_replay_from(void);
@@ -705,7 +744,8 @@ def count_hamiltonian_paths_c(n: int, order: list, adj: dict,
                                load_factor: int = 75,
                                checkpoint_path: str = "",
                                checkpoint_secs: float = 300.0,
-                               count_cycles: bool = False):
+                               count_cycles: bool = False,
+                               dangling_check: bool = True):
     """Count undirected Hamiltonian paths (and optionally cycles) via EH frontier DP.
 
     Parameters
@@ -724,8 +764,10 @@ def count_hamiltonian_paths_c(n: int, order: list, adj: dict,
         print("# Note: EH backend ignores --load-factor and --mem-reserve "
               "(memory is proportional to actual entry count)", file=sys.stderr)
 
+    _auto_variant(min(in_step_width(order, adj), 16))   # EH: key16 only
     _check_width(order, adj)
     lib, ffi = _get_lib()
+    _set_dangling(lib, dangling_check)
 
     pos = [0] * (n + 1)
     for i, v in enumerate(order): pos[v] = i
@@ -800,8 +842,10 @@ def count_hamiltonian_paths_peh(n: int, order: list, adj: dict,
     checkpoint_path : path for checkpoint file ('' = disabled)
     checkpoint_secs : checkpoint interval in seconds
     """
+    _auto_variant(min(in_step_width(order, adj), 16))   # PEH: key16 only
     _check_width(order, adj)
     lib, ffi = _get_lib()
+    _set_dangling(lib, kwargs.get('dangling_check', True))
 
     pos = [0] * (n + 1)
     for i, v in enumerate(order): pos[v] = i
@@ -883,6 +927,18 @@ def in_step_width(order: list, adj: dict) -> int:
         ends[last[v]] = ends.get(last[v], 0) + 1
         live -= ends.pop(i, 0)
     return best
+
+
+def _set_dangling(lib, on: bool) -> None:
+    """Discard states with more than two dangling ends at elimination
+    (doc/key17_design.md §2a).  legacy15 has no such switch."""
+    try:
+        lib.sm_set_dangling_check(int(bool(on)))
+    except AttributeError:
+        if on:
+            import sys
+            print(f"# dangling_check ignored: the {_C_VARIANT} variant has no such check",
+                  file=sys.stderr)
 
 
 def _check_width(order: list, adj: dict) -> None:
@@ -976,6 +1032,7 @@ def count_hamiltonian_paths_sm(n: int, order: list, adj: dict,
                                 spill_dir: str | None = None,
                                 prune: str = "drop",
                                 worker_cap: str = "auto",
+                                dangling_check: bool = True,
                                 _word_bits: int = 64,
                                 **kwargs):
     """Count undirected Hamiltonian paths in G_n via the sort-merge frontier DP.
@@ -1028,8 +1085,10 @@ def count_hamiltonian_paths_sm(n: int, order: list, adj: dict,
     if checkpoint_path:
         print("# Warning: sort-merge backend does not yet support checkpointing; "
               "checkpoint_path ignored.", file=sys.stderr)
+    _auto_variant(in_step_width(order, adj))
     _check_width(order, adj)
     lib, ffi = _get_lib()
+    _set_dangling(lib, dangling_check)
     ram, _ = _detect_ram_and_threads()
     if ram_bytes:
         ram = int(ram_bytes)
@@ -1093,7 +1152,8 @@ def count_hamiltonian_paths_sm(n: int, order: list, adj: dict,
     except AttributeError:               # legacy15 variant: fixed buffers only
         pass
     if verbose or instrument:
-        print(f"# sort-merge: prune={prune} worker_cap={worker_cap}", file=sys.stderr)
+        print(f"# sort-merge: variant={_C_VARIANT} prune={prune} worker_cap={worker_cap} "
+              f"dangling_check={'on' if dangling_check else 'off'}", file=sys.stderr)
 
     def _run(modulus=0, crt=()):
         lib.sm_set_modulus(modulus)

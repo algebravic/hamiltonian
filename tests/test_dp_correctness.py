@@ -117,7 +117,8 @@ def _perturbed_orders(n, adj, base, widths, per_width, seed=1, tries=6000):
 
 def test_gn_widths():
     """G_36: key16 counts in-step width 15 and 16 exactly (paths and cycles)
-    and refuses 17; legacy15 counts 15 and refuses 16."""
+    and, pinned, refuses 17, which the automatic choice sends to key17;
+    legacy15 counts 15 and refuses 16."""
     n = 36
     adj = build_graph(n)
     base = best_bfs_order(adj, n)
@@ -128,9 +129,15 @@ def test_gn_widths():
         for o in orders[w]:
             assert m.count_hamiltonian_paths_sm(n, o, adj, ram_bytes=RAM, count_cycles=True) == ref
             assert m.count_hamiltonian_paths_c(n, o, adj, count_cycles=True) == ref
-    for o in orders[17]:
-        with pytest.raises(RuntimeError):
-            m.count_hamiltonian_paths_sm(n, o, adj, ram_bytes=RAM)
+    for o in orders[17]:          # automatic choice: key17
+        assert m.count_hamiltonian_paths_sm(n, o, adj, ram_bytes=RAM, count_cycles=True) == ref
+    m.set_c_variant("key16")      # pinned: refuses 17
+    try:
+        for o in orders[17]:
+            with pytest.raises(RuntimeError):
+                m.count_hamiltonian_paths_sm(n, o, adj, ram_bytes=RAM)
+    finally:
+        m.set_c_variant_auto()
     m.set_c_variant("legacy15")
     try:
         for o in orders[15]:
@@ -141,7 +148,7 @@ def test_gn_widths():
             with pytest.raises(RuntimeError):
                 m.count_hamiltonian_paths_c(n, o, adj)
     finally:
-        m.set_c_variant("key16")
+        m.set_c_variant_auto()
 
 
 def test_width_16_random_graphs(hk):

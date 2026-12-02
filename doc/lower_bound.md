@@ -4737,6 +4737,270 @@ rebuilt `square_sum_bounds.pdf` is in `doc/Papers`. Since I can't
 delete files in your folder, I moved my preview images to
 `doc/Papers/_to_delete/` for you to remove.
 
+Question
+========
+The 4 newest files in `data/m3pro` give results from running on the
+M3Pro/18GB macbook pro. Notice that I can now run n=75 there.
+
+Answer
+======
+The n=75 run on the M3 Pro gave the right count, 9231885593047053408, matching `b071983.txt`. It took 2786 s (46 min) on 6 threads, and peak memory stayed at 11.7 GB of the 18. The counts for n=69–72 also match.
+
+The edges ordering is what made n=75 fit on the laptop. Compared with the earlier 64-core Linux run at n=75:
+
+| run | peak states | total states | edges | DP time |
+|---|---|---|---|---|
+| Linux, 64 threads, v7 ordering | 1.37 G | 15.2 G | 42.9 G | 963 s |
+| M3 Pro, 6 threads, edges ordering | 0.90 G | 8.8 G | 23.9 G | 2786 s |
+
+- **Less work at n=75.** The edges ordering cuts total work by 44% and peak states by about a third at the same width, 15. The smaller peak is what keeps the run within 18 GB.
+- **Per thread, the laptop does about twice the work of the server.** It handles about 1.4 M edges/s per thread against 0.7 M for the server. Part of that is simply the smaller amount of work.
+- **The cost of spilling.** About 36 GB went to SSD, and the time per edge rose from about 91 ns (n=69–72) to 116 ns. Spilling costs roughly 25%, which isn't bad for a 2× larger frontier.
+- **Smaller n.** At width 14, n=69 (499 s) through n=72 (703 s) with the edges ordering all beat the work-model runs at n=63–68 (600–870 s). For example, n=69 needs 5.5 G edges against 8.7 G for n=67 under the old cost.
+- **The jump to n=75.** It costs about 3× the edges of n=72, mostly because the width goes from 14 to 15.
+
+The n=75 rows in your logs give the time per edge and the edge counts. I didn't find separate `[inst] edges=` lines in these logs, so the edge counts above are the `dedup_stages raw=` totals. That is the same measure the ordering study used.
+
+Talk 1 still says n=75 took 17 min on 64 cores. I can add a line
+saying it now runs in 46 min on an 18 GB laptop, and add this table to
+`state_model_design.md`. You haven't run n=73 or n=74 on the laptop
+yet; those would fill in the curve.
+
+Question
+========
+The 3 newest files in `data/linux_data` are from running the new code
+on the linux server. Note that there were a bunch of other users on
+that server so the times may be slower because of that. Also we have
+n=76.
+
+Answer
+======
+The n=76 count is new: H(76) = 28,772,434,214,332,904,622. It's 3.12 times H(75), in line with recent ratios (2.0–4.2). But all three Linux runs used the old v7 ordering, not the edges ordering. The file names say `-edge`, but each log header says `ordering=kpw-dag(v7)`.
+
+For n=75 that means two things:
+- **Same work as before.** The ordering is identical to the November v7 run (the vertex sequence hashes match). Peak states (1.37 G) and edges (42.9 G) are the same, and the time differs only by load (1010 s vs 963 s).
+- **Neither run is a cross-check.** Re-running the same ordering checks almost nothing. The laptop run used the different edges ordering, so that is the one that independently confirms H(75).
+
+| run | ordering | peak states | edges | DP time |
+|---|---|---|---|---|
+| n=71 Linux | v7 | 0.28 G | 9.5 G | 249 s (64 thr) |
+| n=71 M3 Pro | edges | 0.22 G | 6.1 G | 554 s (6 thr) |
+| n=75 Linux | v7 | 1.37 G | 42.9 G | 1010 s (64 thr) |
+| n=75 M3 Pro | edges | 0.90 G | 23.9 G | 2786 s (6 thr) |
+| n=76 Linux | v7 | 1.75 G | 67.1 G | 1545 s (64 thr) |
+
+So the Linux server is running stale code, or an explicit `--kpw-cost v7` is in your run script or command line. The repo's `ham_count.py` defaults to edges, and nothing in the machine yaml sets the cost. Pulling the current hamiltonian and kobayashi-pw there should fix it. Running `--kpw-cost edges` explicitly is a quick check that it took.
+
+The load on the server shows: it does each edge about twice as slowly per thread as the laptop (about 1500 ns per edge per thread against 700). Some of that is contention from the other users.
+
+**What I'd suggest for n=76:**
+- **Re-run with the edges ordering.** If n=75 is any guide, it should need about 40% fewer edges and peak states of maybe 1.2 G. Because it traverses a different ordering, a matching count would be a real independent confirmation.
+- **Hold off before adding it to `b071983.txt`.** It comes from a single run, so I'd add it, and to the talk and the paper, only after a second run agrees.
+- **The laptop.** n=76 might just fit on the M3 Pro with the edges
+  ordering. Peak states would be up about 35% over n=75, with heavier
+  spilling, so expect something like 1.5–2 hours.
+  
+Question
+========
+I did a git pull of the new code and a `uv sync --upgrade` , but it
+still doesn't use `edge` as the default.
+
+Answer
+======
+The new default isn't the problem. Your server runs are choosing v7 explicitly, and there are two separate issues.
+
+**1. Timing.** The commit that makes edges the default ("Use edge bound", 6b23fae) was made at 14:23:25 today, a minute before your message. The three Linux logs date from 13:05–13:59, so they ran on older code. If your pull was before 14:23, you got 2486dfc, which adds the edges option but still defaults to `work`.
+
+**2. Something passes `v7` explicitly.** No commit ever defaulted to v7: it was `work` in 9e9bce8 and 2486dfc, and is `edges` now. Yet all three logs say `ordering=kpw-dag(v7)`. So the v7 comes from the command line or from a `--config` YAML. That is presumably the same invocation you used for the Nov 27 `-v7` run. Any `--kpw-cost` on the command line or in the config overrides the default, so pulling won't change it. Nothing in your local checkout sets it: no yaml, shell script or Makefile mentions `kpw_cost`. So it's on the server side: your shell history, a run script, or a config file there.
+
+To check on the server:
+```
+git log -1 --format='%h %ci'                         # should be 10a254f
+grep -n '"--kpw-cost"' hamiltonian/claude/ham_count.py   # should say default="edges"
+grep -rn 'kpw.cost' <your run script / config yaml>
+```
+Then rerun with v7 removed from the command or config, or with `--kpw-cost edges` added explicitly. The log header should then read `ordering=kpw-dag(edges)` and show `opt(edges,DSL-c)`.
+
+The kobayashi-pw side is fine. Its master (9ad10ee, "Added the edge
+optimization") is pushed and has `make_model_edges`. The run would
+fail with an import error, not fall back to v7, if the server had a
+stale kobayashi-pw.
+
+Question
+========
+The file `data/linux_data/new_75_sm_new_pruned-xedge.txt` has the run
+on the linux server with `--kpw-cost edges`
+
+Answer
+======
+The edges ordering works on the Linux server as well. It gives the same H(75), and the DP is 1.77× faster than the v7 run from earlier today: 572 s against 1010 s.
+
+| run | ordering | peak states | edges | DP time | ns·thread per edge |
+|---|---|---|---|---|---|
+| Linux, 64 thr | v7 | 1.37 G | 42.9 G | 1010 s | 1508 |
+| Linux, 64 thr | edges | 0.90 G | 23.9 G | 572 s | 1528 |
+| M3 Pro, 6 thr | edges | 0.90 G | 23.9 G | 2786 s | 698 |
+
+- **Time is proportional to edges.** On the server the cost per edge per thread is almost the same for both orderings (about 1500 ns). The speedup, 1.77×, matches the ratio of edges, 42.9/23.9 = 1.79. So the edge count really is the work measure, not merely something that correlates with it.
+- **Both machines got the same ordering.** The ordering search is deterministic, so the server and the laptop produced the same vertex order and identical state and edge counts. So these two runs don't check each other. The independent confirmation of H(75) is the v7 run against the edges run, and those agree.
+- **Per thread, the server is still about 2× slower than the M3 Pro.** That's true for both orderings, so it's a property of the machine and its load, not of the ordering.
+
+For n=76 the v7 run needed 67.1 G edges. If the edges ordering gives
+about the same saving it did at n=75 (0.56×), that's roughly 37 G
+edges, or about 15 minutes on the server at today's load. A matching
+count from that run would be the independent check you need before
+adding H(76) to the b-file.
+
+Question
+========
+The file `data/linux_data/new_76_sm_new_pruned-xedge.txt` has the new
+n=76 run on the linux server.
+
+Answer
+======
+H(76) = 28,772,434,214,332,904,622 is confirmed. The edges-ordering run gives the same count as this afternoon's v7 run, and the two used different vertex orderings, so it's a genuine independent check.
+
+| n=76, Linux, 64 thr | peak states | total states | edges | DP time |
+|---|---|---|---|---|
+| v7 | 1.75 G | 23.7 G | 67.1 G | 1545 s |
+| edges | 1.27 G | 16.4 G | 45.4 G | 1036 s |
+
+- **The saving is smaller than at n=75.** The edges ordering needs 0.68× the edges of v7, against 0.56× at n=75. So my estimate of about 37 G edges and 15 minutes was optimistic; it took 45.4 G edges and 17 minutes.
+- **Time still tracks edges exactly.** The cost is about 1460–1470 ns per edge per thread for both orderings, and the speedup (1.49×) matches the edge ratio (1.48×).
+- **Growth from n=75 to 76.** At the same width, 15, the edges ordering needs 1.9× the edges of n=75 (45.4 G against 23.9 G).
+- **The M3 Pro.** A peak of 1.27 G states is about 40% above n=75's 0.90 G. It would spill heavily, but it is probably still feasible in a few hours.
+
+I'd add n=76 to `b071983.txt` now. I can also add it to talk1 (the
+values table, the final slide, and the graph slide) and change "n ≤
+75" to "n ≤ 76" in the papers. Note that this is past what the bounds
+paper's r(n) residual table and its fit cover. Shall I go ahead?
+
+Question
+========
+Yes
+
+Answer
+======
+Now the edits across all files.
+
+n=76 is now in the data file, both talks and all three papers. Everything compiles with no errors or undefined references, and the edits add no new overfull boxes. The rebuilt PDFs, including both sets of speaker notes, are in `doc/Papers` and `doc/Talks`.
+
+- **Data:** `data/b071983.txt` now ends with `76 28772434214332904622`.
+
+- **Talk 1:**
+  - "n ≤ 76" throughout.
+  - Both value tables gain a highlighted n=76 row. In the main New Values table I dropped the n=57 row to keep it on the slide.
+  - The final slide now gives H(76).
+  - The Checks block says both n=75 and n=76 were confirmed by two orderings.
+  - The cascade box now reads: "Engineering plus pruning: n=76 in 17 min on 64 cores; n=75 on an 18 GB laptop."
+  - The speaker notes are updated too.
+
+- **Talk 2:**
+  - The results slide gains an n=76 row (1036 s), with a footnote: "edge-count ordering; V₇ (1545 s) agrees".
+  - The confirmation box now covers n=75 and 76, and the other "n ≤ 75" mentions say 76.
+  - To fit the slide I removed a bullet I had added and shortened the n=75 scale bullet.
+
+- **Hampath paper:**
+  - "n ≤ 76" throughout, plus a table row for n=76.
+  - A new paragraph, "The value for n=76", gives both orderings' peak states, contributions and times. It also notes that the server was shared, so the times are upper bounds, though their ratio still reflects the work.
+  - I fixed a small existing inconsistency: the text said the runs for 62 ≤ n ≤ 75 were made without pruning, but the n=75 row says it was pruned. It now says 62 ≤ n ≤ 74.
+  - I corrected n=75's scaling residual from +1.99 to +2.00, to match the companion paper.
+
+- **Bounds paper (short and long):**
+  - "n ≤ 76" throughout.
+  - The r(n) table gains n=76 with r(76) = −0.25.
+  - I recomputed the caption statistics for 40 ≤ n ≤ 76: the mean is −0.67 and the standard deviation 0.70. The least-squares slope drops from about −0.9 to about −0.7, so the "extra −log n" reading is a little weaker.
+  - A sentence after the n=75 remark gives H(76), the ratio H(76)/H(75) ≈ 3.12, and r(76).
+  - In the long version, `app_data.tex` was regenerated by `long_data.py`. I made the script take the largest n from the b-file instead of hard-coding 75.
+  - The scaling residual at n=76 is +2.00, a change of 0.01 from n=75. `sec_deterministic.tex` now says so, and notes that its 31 ≤ n ≤ 75 statistics are unchanged to two decimals when 76 is included.
+
+I left the predictor figure (31 ≤ n ≤ 75) alone, along with other
+statements that describe specific earlier computations, such as the
+n=75 ordering times; they are still correct as written. You'll need to
+commit and push these changes.
+
+Question
+========
+I tried running n=77 on the linux server, but it aborted because it
+said that it needed 17 frontier slots. Is it possible that the
+pathwidth could jump by 2?
+
+Answer
+======
+No, it can't jump by 2. Adding one vertex raises the pathwidth by at most 1: put the new vertex 77 into every bag of an optimal path decomposition of G₇₆, which gives a decomposition of G₇₇ with width at most pw(G₇₆)+1. G₇₆ is an induced subgraph of G₇₇, so pathwidth can't drop either. So
+
+  15 = pw(G₇₆) ≤ pw(G₇₇) ≤ 16.
+
+The 17 slots mean the width went from 15 to 16, a jump of only 1. A frontier of width w needs w+1 slots during a step, because the vertex being introduced sits alongside the w frontier vertices. That's the same off-by-one as at n=75, where width 15 needed 16 slots and overran the old 15-slot key. The run log should confirm it: the `kpw:` line near the top should say `pw=16`. I tried to compute pw(G₇₇) here, but the VM's pure-Python path took 160 s even for n=76 and the n=77 job died without output, so I don't have an independent confirmation.
+
+So n=77 is the first width-16 case, and two things get harder:
+
+- **The key no longer fits.** `key16` packs 16 slots of 4 bits into a 64-bit word, and 17 slots need 68 bits. You'd need a wider key, either 128 bits or a packed 80- or 96-bit layout. That makes every table entry bigger and changes hashing, sorting, radix passes and the spill format throughout `ham_dp_c.c`. Since the previous change of key layout produced the wrong value of H(75), I'd write a design note first. The new key should also be tested against Held–Karp on random graphs whose orderings need exactly 17 slots, as was done for 16.
+- **More states.** At width 15, n=76 peaked at 1.27 G states with the edges ordering. One more unit of width has typically cost about 5× in states, so expect something like 5–8 G peak states. Entries will also be bigger with the wider key. It should fit in 768 GB, but it won't fit on the laptop.
+
+Shall I write the design note for a 17-slot (or general-width) key?
+
+Question
+========
+Yes. And n=76 on the M3Pro/18GB finished. It's in
+`data/m3pro/new_76_prune_edges.txt`
+
+Answer
+======
+The laptop's n=76 run gives the same H(76) = 28,772,434,214,332,904,622. It used the same edges ordering as the server run, with identical work (peak 1.27 G states, 45.4 G edges), so it's a third run rather than a further independent check. It took 7815 s, about 2 h 10 min on 6 threads. It peaked at 12 GB of RAM and spilled 65 GB to SSD.
+
+I've written the design note as `doc/key17_design.md`. Nothing is implemented yet. In short:
+
+- **What needs to change.** pw(G₇₇) = 16 means 17 slots of 4 bits, which is 68 bits and no longer fits the 64-bit key.
+- **Proposal: a wide key inside a step, a packed 64-bit key in storage.**
+  - The slot operations use a 128-bit working key with the same 4-bit layout.
+  - Everything stored keeps a 64-bit key: tables, runs, spill files, snapshots, hashing, radix sort and merges. Entries stay 16 bytes.
+  - The stored key is a reversible code of the working key: slots 0–14 in five triples of 11 bits each, plus two 4-bit slots, 63 bits in all. Packing and unpacking are a few table lookups each.
+  - Keys are converted only where an input state is read and where an output is emitted. The storage code, where the earlier key bugs were, doesn't change at all.
+- **Why the code fits.** A slot needs only 12 symbols, because a state that can still be completed has at most 9 segment labels. It has at most 2 dangling ends (ends of the Hamiltonian path), so the label count L satisfies 2L − 2 ≤ 17.
+- **Something I found while checking that argument.** The current code doesn't enforce "at most 2 dangling ends". `apply_elim_seq` keeps such dead states, and only the completability prune (test D, when it is active) removes them. That's still correct, since they never complete. But in the new variant I propose discarding a state at elimination when a third dangling end appears. That way the label bound holds by construction, whatever the prune mode.
+- **A separate variant, chosen automatically.** `key17` sits beside `key16`, and is used only when an ordering needs 17 slots. All values for n ≤ 76 stay on `key16`. It covers the server's sort–merge path only.
+- **Tests before any n=77 run:**
+  - exhaustive pack/unpack checks;
+  - Held–Karp on random graphs whose orderings need exactly 17 slots (the test that caught the 16-slot bug);
+  - G₃₆–G₄₀ with deliberately wide orderings, against the known counts;
+  - agreement with `key16` on n = 50–70, which also gives a timing comparison;
+  - an instrumented check that labels never exceed 9.
+- **Expected cost at n=77.** The state bound grows about 5.3× per unit of width. A rough guess is 5–8 G peak states (100–130 GB per table) and 200–350 G edges. That's about 1.5–2.5 h on the shared 64-core server, plus a CRT replay, since H(77) is about 10²⁰ > 2⁶⁴.
+- **Beyond 17 slots.** Width 17 (18 slots) won't fit this simple code. It will need 128-bit storage keys or a cleverer encoding. The 128-bit working key built here is needed in either case.
+
+Two decisions are yours: whether the dangling-end discard should be
+unconditional (and whether `key16` should get it too, for
+consistency), and whether you're happy with automatic variant
+selection plus a `--dp-variant` override. If so, I'll implement it.
+
+Question
+========
+It sounds like the dangling end should be unconditional. What would be
+the downside? On the other hand it would be good to keep the existing
+code with an option.
+
+Answer
+======
+Agreed: the check is on by default, and `--no-dangling-check` turns it off. That's now §2a of `doc/key17_design.md`. It applies in both `key16` and `key17`. The flag can also go in your config file, and it reaches the C code through a setter (`sm_set_dangling_check`), the same way the prune mode does, not through an environment variable. The log header will print which setting was used.
+
+The check runs at the only place a dangling end can be created: when a labelled vertex leaves the frontier and its partner is still there. If the result then has more than 2 single-occurrence labels, the state is discarded. It costs one scan of at most 17 slots, on that branch only.
+
+The downsides are modest:
+
+- **A bug in it would silently drop live states.** That's the real risk, since the result would be a wrong count with nothing flagged. The tests guard against it:
+  - counts for n = 40–60 with the check on and off must agree;
+  - Held–Karp on random graphs with the check on.
+- **Per-step state counts change, but only when pruning is off** (or at steps where the prune isn't active). With pruning on, which is the default, test (D) already drops these states a little later. So the stored tables should be identical at every step where the prune is active, and the test checks that too. With pruning off, the tables get smaller and won't match old logs; the header line is there so comparisons say which setting was used.
+- **The prune report (mode 1) will show fewer (D) drops,** because some are now caught earlier.
+
+It can't change a count, since it only discards states that can never be completed.
+
+The note covers the whole `key17` plan. Shall I start implementing?
+
+Question
+========
+Yes
 
 
 

@@ -76,11 +76,12 @@ def main() -> None:
 
     # --- C.1 counts
     w(r"\subsection{Exact counts}\label{app:data-counts}")
+    NMAX = max(H)
     w(r"""\Cref{tab:counts} lists $\Ham(n)$, the number of undirected Hamiltonian paths of $G(n)$, for
-$15\le n\le75$. Values for $n\le56$ were first obtained with Graphillion; the dynamic program of
-\cref{alg:frontier} extended the computation to $n=75$.
+$15\le n\le""" + str(NMAX) + r"""$. Values for $n\le56$ were first obtained with Graphillion; the dynamic program of
+\cref{alg:frontier} extended the computation to $n=""" + str(NMAX) + r"""$.
 For $n\le14$, $\Ham(n)=0$ since $G(n)$ is disconnected.""")
-    ns = list(range(15, 76))
+    ns = list(range(15, NMAX + 1))
     rows = math.ceil(len(ns) / 3)
     w(r"\begin{table}[h]\centering\footnotesize")
     w(r"\begin{tabular}{rr@{\hspace{1.5em}}rr@{\hspace{1.5em}}rr}\toprule")
@@ -92,7 +93,7 @@ For $n\le14$, $\Ham(n)=0$ since $G(n)$ is disconnected.""")
             cells += [str(ns[k]), str(H[ns[k]])] if k < len(ns) else ["", ""]
         w(" & ".join(cells) + r"\\")
     w(r"\bottomrule\end{tabular}")
-    w(r"\caption{Exact values of $\Ham(n)$, $15\le n\le 75$. The value for $n=75$ replaces an earlier, withdrawn value; see \cref{subsec:barvinok}.}\label{tab:counts}")
+    w(r"\caption{Exact values of $\Ham(n)$, $15\le n\le " + str(NMAX) + r"$. The value for $n=75$ replaces an earlier, withdrawn value; see \cref{subsec:barvinok}.}\label{tab:counts}")
     w(r"\end{table}")
 
     # --- C.2 certificates

@@ -206,8 +206,20 @@ void sm_configure(int nthreads,size_t worker_cap,int rbuf_size,
      now 0 and is only ever an input.
    KEY_CLOSED = UINT64_MAX is never a valid key: it would need all 16 slots
    to hold label 13, and a label occurs at most twice.                  */
-#define KEY_CLOSED  (~(u64)0)
+/* Working key (inside a step).  key16 (default build): u64, 16 slots.
+   key17 (-DHAM_KEY17): u128 working key with up to 17 slots; stored keys
+   stay u64, packed by skey_pack (doc/key17_design.md §3).  The EH/PEH
+   paths exist only in the key16 build.                                  */
+#ifdef HAM_KEY17
+typedef u128 wkey_t;
+#define MAX_FS_FAST 17
+#define MAX_LABEL   9      /* canonical labels with <= 17 slots (key17 §2) */
+#else
+typedef u64  wkey_t;
 #define MAX_FS_FAST 16
+#define MAX_LABEL   13     /* enc_v(13) = 15, the largest 4-bit value      */
+#endif
+#define KEY_CLOSED  (~(wkey_t)0)
 /* Most back-edges of one vertex (edges to earlier frontier vertices); the
    sweep enumerates 2^n_back subsets.  Exceeding it is a hard error: the
    old silent cap at 8 dropped edges and gave wrong counts.              */
@@ -220,18 +232,18 @@ void sm_configure(int nthreads,size_t worker_cap,int rbuf_size,
 static inline uint8_t enc_v(int8_t v)  { return (uint8_t)(v + 2); }
 static inline int8_t  dec_v(uint8_t n) { return (int8_t) (n - 2); }
 
-static inline int8_t slot_get(u64 key, int i)
+static inline int8_t slot_get(wkey_t key, int i)
 {
     return dec_v((uint8_t)((key >> (4*i)) & 0xFu));
 }
-static inline u64 slot_set(u64 key, int i, int8_t v)
+static inline wkey_t slot_set(wkey_t key, int i, int8_t v)
 {
-    key &= ~((u64)0xFu << (4*i));
-    key |=  (u64)enc_v(v) << (4*i);
+    key &= ~((wkey_t)0xFu << (4*i));
+    key |=  (wkey_t)enc_v(v) << (4*i);
     return key;
 }
 
-static inline int label_count(u64 key, int fs, int8_t lbl)
+static inline int label_count(wkey_t key, int fs, int8_t lbl)
 {
     uint8_t t = enc_v(lbl);
     int c = 0;
@@ -239,7 +251,7 @@ static inline int label_count(u64 key, int fs, int8_t lbl)
         if (((key >> (4*i)) & 0xFu) == t) c++;
     return c;
 }
-static inline int8_t label_max(u64 key, int fs)
+static inline int8_t label_max(wkey_t key, int fs)
 {
     int8_t mx = 0;
     for (int i = 0; i < fs; i++) {
@@ -248,58 +260,137 @@ static inline int8_t label_max(u64 key, int fs)
     }
     return mx;
 }
-static inline u64 label_rename(u64 key, int fs, int8_t old_lbl, int8_t new_lbl)
+static inline wkey_t label_rename(wkey_t key, int fs, int8_t old_lbl, int8_t new_lbl)
 {
     uint8_t oe = enc_v(old_lbl), ne = enc_v(new_lbl);
     for (int i = 0; i < fs; i++) {
         if (((key >> (4*i)) & 0xFu) == oe) {
-            key &= ~((u64)0xFu << (4*i));
-            key |=  (u64)ne   << (4*i);
+            key &= ~((wkey_t)0xFu << (4*i));
+            key |=  (wkey_t)ne   << (4*i);
         }
     }
     return key;
 }
-static inline u64 canon(u64 key, int fs)
+static inline wkey_t canon(wkey_t key, int fs)
 {
     uint8_t map[16];
     memset(map, 0, 16);
     uint8_t nxt = enc_v(1);
-    u64 result = 0;
+    wkey_t result = 0;
     for (int i = 0; i < fs; i++) {
         uint8_t n = (uint8_t)((key >> (4*i)) & 0xFu);
         if (dec_v(n) > 0) {
             if (!map[n]) {
                 /* enc_v(13)=15 is the max 4-bit label; enc_v(14)=16 overflows.
                    With fs<=15 and max-degree-4 graphs this should never fire. */
-                if (nxt > 15u) {
+                if (nxt > enc_v(MAX_LABEL)) {
                     fprintf(stderr,
                         "FATAL: canon() label overflow at fs=%d — "
-                        "more than 14 distinct path segments in frontier. "
+                        "more than %d distinct path segments in frontier. "
                         "State encoding cannot represent this. "
-                        "File a bug.\n", fs);
+                        "File a bug.\n", fs, MAX_LABEL);
                     abort();
                 }
                 map[n] = nxt++;
             }
             n = map[n];
         }
-        result |= (u64)n << (4*i);
+        result |= (wkey_t)n << (4*i);
     }
     return result;
 }
-static inline u64 introduce(u64 key, int fs)
+static inline wkey_t introduce(wkey_t key, int fs)
 {
-    return key | ((u64)enc_v(0) << (4*fs));
+    return key | ((wkey_t)enc_v(0) << (4*fs));
 }
-static inline u64 eliminate_slot(u64 key, int u_idx, int fs)
+static inline wkey_t eliminate_slot(wkey_t key, int u_idx, int fs)
 {
-    u64 low  = key & (((u64)1 << (4*u_idx)) - 1u);
-    /* 4*(u_idx+1) == 64 when eliminating slot 15 of 16: no higher slots. */
-    u64 high = (u_idx + 1 >= 16) ? 0
-             : (key >> (4*(u_idx+1))) & (((u64)1 << (4*(fs - u_idx - 1))) - 1u);
+    wkey_t low  = key & (((wkey_t)1 << (4*u_idx)) - 1u);
+    /* A shift by the full key width is undefined: with u64 keys,
+       4*(u_idx+1) == 64 when eliminating slot 15 of 16 (no higher slots). */
+    wkey_t high = (4*(u_idx + 1) >= 8*(int)sizeof(wkey_t)) ? 0
+             : (key >> (4*(u_idx+1))) & (((wkey_t)1 << (4*(fs - u_idx - 1))) - 1u);
     return low | (high << (4*u_idx));
 }
 
+/* ── Stored key <-> working key (doc/key17_design.md §3) ───────────────
+   key16: identity.  key17: slots 0-14 as five triples of base-12 digits
+   (12^3 = 1728 <= 2^11, so 11 bits each), slots 15-16 as raw nibbles:
+   5*11 + 2*4 = 63 bits.  Valid only for canonical keys, whose nibbles are
+   <= enc_v(MAX_LABEL) = 11.  Bijective on those, pack(0) = 0, and every
+   packed key is < 2^63.                                                 */
+#ifdef HAM_KEY17
+static uint16_t skey_t3[4096];      /* nibble triple -> 11-bit code, 0xFFFF invalid */
+static uint16_t skey_t3inv[2048];   /* 11-bit code -> nibble triple                 */
+static int skey_tables_ready = 0;
+static void skey_init(void) {
+    if (skey_tables_ready) return;
+    for (int i = 0; i < 4096; i++) skey_t3[i] = 0xFFFF;
+    for (int i = 0; i < 2048; i++) skey_t3inv[i] = 0xFFFF;
+    for (int a = 0; a < 12; a++) for (int b = 0; b < 12; b++) for (int c = 0; c < 12; c++) {
+        int nib = a | (b << 4) | (c << 8), code = a + 12*b + 144*c;
+        skey_t3[nib] = (uint16_t)code; skey_t3inv[code] = (uint16_t)nib;
+    }
+    skey_tables_ready = 1;
+}
+static inline u64 skey_pack(wkey_t w) {
+    u64 s = 0;
+    for (int t = 0; t < 5; t++) {
+        uint16_t c = skey_t3[(unsigned)(w >> (12*t)) & 0xFFFu];
+        if (c == 0xFFFF) {
+            fprintf(stderr, "FATAL: skey_pack: slot value > %d in slots %d-%d\n",
+                    enc_v(MAX_LABEL), 3*t, 3*t + 2);
+            abort();
+        }
+        s |= (u64)c << (11*t);
+    }
+    unsigned hi = (unsigned)(w >> 60) & 0xFFu;           /* slots 15, 16 */
+    if ((hi & 0xF) > enc_v(MAX_LABEL) || (hi >> 4) > enc_v(MAX_LABEL) || (w >> 68)) {
+        fprintf(stderr, "FATAL: skey_pack: invalid slots 15-16 or slot >= 17\n");
+        abort();
+    }
+    return s | ((u64)hi << 55);
+}
+static inline wkey_t skey_unpack(u64 s) {
+    wkey_t w = 0;
+    for (int t = 0; t < 5; t++)
+        w |= (wkey_t)skey_t3inv[(s >> (11*t)) & 0x7FFu] << (12*t);
+    return w | ((wkey_t)((s >> 55) & 0xFFu) << 60);
+}
+/* Test hooks (Python: tests/test_key17.py). */
+uint64_t skey_pack_test(uint64_t lo, uint64_t hi) {
+    skey_init(); return skey_pack(((wkey_t)hi << 64) | lo);
+}
+void skey_unpack_test(uint64_t s, uint64_t *lo, uint64_t *hi) {
+    skey_init(); wkey_t w = skey_unpack(s); *lo = (uint64_t)w; *hi = (uint64_t)(w >> 64);
+}
+#else
+static inline void skey_init(void) {}
+static inline u64    skey_pack(wkey_t w)  { return w; }
+static inline wkey_t skey_unpack(u64 s)   { return s; }
+#endif
+
+/* ── Dangling-end check (doc/key17_design.md §2a) ──────────────────────
+   A label occurring once marks a chain whose other end has left the
+   frontier with degree 1, i.e. an end of the Hamiltonian path.  A state
+   with more than two such ends can never be completed.  When on (the
+   default) apply_elim_seq discards it as soon as the third appears; off
+   restores the earlier behaviour (such states die later, e.g. by the
+   completability prune).  Counts are unchanged either way.             */
+static int sm_dangling_check = 1;
+void sm_set_dangling_check(int on) { sm_dangling_check = on ? 1 : 0; }
+static inline int dangling_ends(wkey_t key, int fs) {
+    uint32_t seen = 0, twice = 0;          /* bit = encoded nibble value */
+    for (int i = 0; i < fs; i++) {
+        int8_t v = slot_get(key, i);
+        if (v <= 0) continue;
+        uint32_t b = (uint32_t)1 << v;
+        twice |= seen & b; seen |= b;
+    }
+    return __builtin_popcount(seen & ~twice);
+}
+
+#ifndef HAM_KEY17   /* ── EH / PEH paths: key16 build only ── */
 /* ======================================================================
    Extendible Hash Table: u64 key -> u128 value (accumulating +=)
 
@@ -347,6 +438,8 @@ typedef struct {
     EHSlab       *sl_cur;    /* slab currently being filled                   */
 } EHT;
 
+#endif  /* !HAM_KEY17 */
+
 /* Full-width 64-bit hash (same mix constants as LP version). */
 static inline u64 eh_hash(u64 k) {
     k ^= k >> 33;
@@ -356,6 +449,8 @@ static inline u64 eh_hash(u64 k) {
     k ^= k >> 33;
     return k;
 }
+
+#ifndef HAM_KEY17
 
 /* Allocate one bucket from the pool.  cnt is set to 0; caller sets ld.
    k[] and v[] may contain stale data from a previous step but are safe
@@ -672,12 +767,13 @@ static inline void rsort_add(RSortBuf *rb, u64 key, u128 val) {
             EHBkt *(bkt_) = &_esl_->bkts[_ebi_];
 
 #define EH_END  }
+#endif  /* !HAM_KEY17 */
 
 /* ======================================================================
    apply_edge: apply one edge (v_idx, w_idx) to state key nk.
    Returns updated canonical key, or 0 if the edge is invalid.
    ====================================================================== */
-static inline u64 apply_edge(u64 nk, int fs,
+static inline wkey_t apply_edge(wkey_t nk, int fs,
                               int v_idx, int w_idx, int last)
 {
     /* last: this is the last step (step == n - 1).  Returns 0 if invalid,
@@ -728,7 +824,7 @@ static inline u64 apply_edge(u64 nk, int fs,
    apply_elim_seq: apply n_elim eliminations (descending index order).
    Returns updated key, or 0 (invalid / final-step count accumulated).
    ====================================================================== */
-static inline u64 apply_elim_seq(u64 nk, int cur_fs,
+static inline wkey_t apply_elim_seq(wkey_t nk, int cur_fs,
                                   const int *elim_idxs_desc, int n_elim,
                                   int step, int n, u128 cnt, u128 *total)
 {
@@ -742,7 +838,7 @@ static inline u64 apply_elim_seq(u64 nk, int cur_fs,
 
         if (su == 0) return 0;
 
-        u64 rk = eliminate_slot(nk, u_idx, cur_fs);
+        wkey_t rk = eliminate_slot(nk, u_idx, cur_fs);
         cur_fs--;
 
         if (su == -1) {
@@ -753,6 +849,8 @@ static inline u64 apply_elim_seq(u64 nk, int cur_fs,
                 if (slot_get(rk, k) == su) { partner = 1; break; }
 
             if (partner) {
+                /* A new dangling end: its partner's label now occurs once. */
+                if (sm_dangling_check && dangling_ends(rk, cur_fs) > 2) return 0;
                 nk = canon(rk, cur_fs);
             } else {
                 /* The chain's other end left earlier: it closes here.  Valid
@@ -798,6 +896,7 @@ static int small_subsets(int nb, int *masks) {
     return m;
 }
 
+#ifndef HAM_KEY17
 #define FUSED_MIN_STATES 200000
 
 static void fused_sweep(EHT *curr, EHT *nxt,
@@ -1339,6 +1438,32 @@ void count_ham_paths_peh(
                       checkpoint_path, checkpoint_secs, step_limit,
                       cyc_lo, cyc_hi);
 }
+#else   /* HAM_KEY17: the EH and PEH paths are not available. */
+static void key17_no_eh(uint64_t *res_lo, uint64_t *res_hi) {
+    fprintf(stderr, "FATAL: the key17 build supports only the sort-merge DP "
+                    "(count_ham_paths_sm); use the key16 variant for EH/PEH.\n");
+    *res_lo = *res_hi = UINT64_MAX;
+}
+void count_ham_paths_c(int n, const int *order, const int *pos, const int *last_s,
+                       const int *adj_off, const int *adj_dat,
+                       uint64_t *res_lo, uint64_t *res_hi, int verbose,
+                       const char *checkpoint_path, double checkpoint_secs,
+                       int step_limit, uint64_t *cyc_lo, uint64_t *cyc_hi) {
+    (void)n; (void)order; (void)pos; (void)last_s; (void)adj_off; (void)adj_dat;
+    (void)verbose; (void)checkpoint_path; (void)checkpoint_secs; (void)step_limit;
+    (void)cyc_lo; (void)cyc_hi;
+    key17_no_eh(res_lo, res_hi);
+}
+void count_ham_paths_peh(int n, const int *order, const int *pos, const int *last_s,
+                         const int *adj_off, const int *adj_dat,
+                         uint64_t *res_lo, uint64_t *res_hi, int verbose,
+                         const char *checkpoint_path, double checkpoint_secs,
+                         int step_limit, uint64_t *cyc_lo, uint64_t *cyc_hi) {
+    count_ham_paths_c(n, order, pos, last_s, adj_off, adj_dat, res_lo, res_hi,
+                      verbose, checkpoint_path, checkpoint_secs, step_limit,
+                      cyc_lo, cyc_hi);
+}
+#endif  /* HAM_KEY17 */
 
 
 /* ======================================================================
@@ -1798,12 +1923,18 @@ static void smtab_ensure(SMTab *t, size_t needed) {
 
 typedef struct { SMEntry *data; size_t lo, hi; int fs; u128 sum; } SMIntroJob;
 
+/* key16: OR the new slot into the stored key.  key17: the stored key is
+   packed, so unpack, introduce, repack (introduce keeps a key canonical). */
+#ifdef HAM_KEY17
+#define SM_INTRO_KEY(k_, fs_) ((k_) = skey_pack(introduce(skey_unpack(k_), (fs_))))
+#else
+#define SM_INTRO_KEY(k_, fs_) ((k_) |= (u64)enc_v(0) << (4 * (fs_)))
+#endif
 static void *sm_intro_thread(void *arg) {
     SMIntroJob *j = (SMIntroJob *)arg;
-    u64 mask = (u64)enc_v(0) << (4 * j->fs);
     u128 sum = 0;
     for (size_t i = j->lo; i < j->hi; i++) {
-        j->data[i].key |= mask;
+        SM_INTRO_KEY(j->data[i].key, j->fs);
         sum += j->data[i].val;
     }
     j->sum = sum;
@@ -1815,10 +1946,9 @@ static void *sm_intro_thread(void *arg) {
 static u128 sm_introduce(SMTab *tab, int fs) {
     int P = sm_cfg.nthreads;
     if (P <= 1 || tab->cnt < 65536) {
-        u64 mask = (u64)enc_v(0) << (4 * fs);
         u128 sum = 0;
         for (size_t i = 0; i < tab->cnt; i++) {
-            tab->data[i].key |= mask;
+            SM_INTRO_KEY(tab->data[i].key, fs);
             sum += tab->data[i].val;
         }
         return sum;
@@ -2424,7 +2554,7 @@ void sm_set_prune_mode(int m) { sm_prune_mode = (m >= 0 && m <= 2) ? m : 2; }
 static int sm_prune_mode_get(void) { return sm_prune_mode; }
 
 /* 0 = live, 1 = dead by (D), 2 = dead by (C). */
-static inline int sm_prune_classify(u64 key) {
+static inline int sm_prune_classify(wkey_t key) {
     const SMPrune *P = &sm_prune;
     if (P->all_dead) return 1;
     int fs = P->fs;
@@ -2558,11 +2688,11 @@ static void *sm_worker_runs(void *arg) {
     double t0 = now_ms(), t_flush_acc = 0.0;
 
     for (size_t i = w->lo; i < w->hi; i++) {
-        u64  base = w->in[i].key;
-        u64  cnt  = w->in[i].val;
+        wkey_t base = skey_unpack(w->in[i].key);
+        u64    cnt  = w->in[i].val;
         for (int mi = 0; mi < n_masks; mi++) {
             int S = masks[mi];
-            u64 nk = base; int valid = 1;
+            wkey_t nk = base; int valid = 1;
             for (int j = 0; j < w->n_back && valid; j++) {
                 if (!(S & (1 << j))) continue;
 
@@ -2589,8 +2719,8 @@ static void *sm_worker_runs(void *arg) {
                     }
                 }
 
-                u64 nk2 = apply_edge(nk, w->fs, w->v_idx, w->widxs[j],
-                                     w->step == w->n - 1);
+                wkey_t nk2 = apply_edge(nk, w->fs, w->v_idx, w->widxs[j],
+                                        w->step == w->n - 1);
                 if (!nk2) { valid = 0; break; }
                 nk = nk2;
             }
@@ -2604,7 +2734,7 @@ static void *sm_worker_runs(void *arg) {
                 pruned++;
                 continue;
             }
-            ws->buf[ws->buf_len++] = (SMEntry){ nk, cnt };
+            ws->buf[ws->buf_len++] = (SMEntry){ skey_pack(nk), cnt };
             raw_out++;
             if (ws->buf_len == ws->cap) {
                 double tf0 = now_ms();
@@ -3833,13 +3963,13 @@ static size_t sm_sample_outputs(const SMEntry *in, size_t ni, int fs, int v_idx,
     int masks[SMALL_SUBSETS_MAX];
     int n_masks = small_subsets(n_back, masks);
     for (size_t j = 0; j < S; j++) {
-        u64 base = in[(size_t)((double)j * (double)ni / (double)S)].key;
+        wkey_t base = skey_unpack(in[(size_t)((double)j * (double)ni / (double)S)].key);
         for (int mi = 0; mi < n_masks; mi++) {
             int Sb = masks[mi];
-            u64 nk = base; int valid = 1;
+            wkey_t nk = base; int valid = 1;
             for (int b = 0; b < n_back && valid; b++) {
                 if (!(Sb & (1 << b))) continue;
-                u64 nk2 = apply_edge(nk, fs, v_idx, widxs[b], last);
+                wkey_t nk2 = apply_edge(nk, fs, v_idx, widxs[b], last);
                 if (!nk2) { valid = 0; break; }
                 nk = nk2;
             }
@@ -4520,7 +4650,7 @@ static int sm_run_steps(SMRunState *R, int s0, int n,
             if (sm_prune_mode == 1) {
                 size_t nd = 0, nc = 0;
                 for (size_t i = 0; i < R->curr->cnt; i++) {
-                    int c = sm_prune_classify(R->curr->data[i].key);
+                    int c = sm_prune_classify(skey_unpack(R->curr->data[i].key));
                     nd += c == 1; nc += c == 2;
                 }
                 fprintf(stderr, "%s  [prune] step=%d states=%zu deadD=%zu deadC=%zu"
@@ -4606,6 +4736,7 @@ void count_ham_paths_sm(
        from the last snapshot before the wrap are replayed mod each prime
        (sm_crt_replay_from / sm_crt_residue), so the caller can combine. */
     sm_val_overflow = 0; sm_wrap_step = -1; sm_cur_step = -1; sm_crt_from = -1;
+    skey_init();
     SMRunState R0 = {0}, *R = &R0;
     R->fidx = (int*)malloc((size_t)(n + 1) * sizeof(int));
     for (int i = 0; i <= n; i++) R->fidx[i] = -1;
