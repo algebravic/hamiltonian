@@ -5036,3 +5036,108 @@ Now the Python plumbing.
 
 You committed while I was working, so all of this is in HEAD except my last test edits (`tests/test_key17.py`, `test_sm_crt.py`, `test_sm_merge.py`). Also, `doc/Papers/app_expansion.tex` and `pathwidth_linear.tex` are still untracked. `square_sum_bounds.tex` inputs `app_expansion.tex`, so a fresh checkout won't compile until you add it.
 
+
+Question
+========
+n=77 is now running on the M3Pro. Getting back to the rate of increase
+of the pathwidth, how hard would it be to get non-trivial upper
+bounds - ideally something close to the proved lower bounds.
+
+Answer
+======
+A non-trivial upper bound turns out to be easy, and I proved one this session: **pw(G_n) ≤ n/3 + 32**. An upper bound close to the proved lower bound of 0.026n is not possible, though. The evidence says the true constant is about 0.32, so the real gap is on the lower-bound side.
+
+**The upper bound**
+
+Let H_q be the graph on Z/q with r ~ s whenever r + s is a square mod q. Then G_n sits inside the blow-up of H_q: replace each residue class by its ⌈n/q⌉ members, since an edge x + y = k² forces x + y ≡ k² (mod q).
+
+Take any ordering of H_q and list the residue classes of G_n in that order, the vertices within each class in any order. At any moment the placed set is some complete classes plus part of the current one. A complete class all of whose H_q-neighbours are complete has no unplaced neighbours. So at most vs(H_q) complete classes are still open, plus the partial class. That gives
+
+  **pw(G_n) ≤ ⌈n/q⌉ · (pw(H_q) + 1)** for every q.
+
+- **q = 4, by hand.** Squares mod 4 are {0,1}, so H₄ is the path 0 – 1 – 3 – 2 with loops at 0 and 2. Its pathwidth is 1, which gives pw(G_n) ≤ 2⌈n/4⌉ ≈ n/2.
+- **Exact pw(H_q) for larger q** (computed with the Kobayashi solver):
+
+| q | 4 | 8 | 16 | 32 | 36 | 48 | 64 | 80 | **96** | 128 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| pw(H_q) | 1 | 3 | 5 | 11 | 12 | 16 | 21 | 27 | **31** | 43 |
+| (pw+1)/q | .500 | .500 | .375 | .375 | .361 | .354 | .344 | .350 | **.333** | .344 |
+
+  At q = 96 this gives pw(G_n) ≤ 32⌈n/96⌉. The proof needs only an ordering of H₉₆ with vertex separation 31, which is a checkable certificate. I checked it with a separate script. One trap: `kpw2` prints the reverse of a vertex-separation ordering, which is why my first test appeared to violate the bound.
+
+**What the true constant probably is**
+
+- **The bound is nearly tight for these orderings.** Built directly on G_n, the q = 96 ordering has width 0.324n at n = 500 and 0.331n at n = 20,000.
+- **The order inside each class doesn't matter.** Increasing or decreasing order within classes changes the width by under 0.1%. That fits the limit object: the continuous part κ(x,y) = 1/(2√(x+y)) is positive everywhere, so every vertex's neighbours are spread over the whole range [1, n] in value. Only the residue structure can be exploited.
+- **A greedy ordering does slightly worse,** about 0.33–0.35n for n ≤ 400.
+- **The exact values for n ≤ 76 sit lower,** pw/n ≈ 0.17–0.20, but they are creeping up. At these sizes degrees are only 3–9, so it's plausible they're still approaching the asymptotic value from below.
+
+So my conjecture is lim pw(G_n)/n = ρ_∞, a "fractional vertex separation" of the profinite sum graph, with ρ_∞ ≈ 0.32. It is decreasing along q | q′, so the limit over q exists. The proved range is 0.026 ≤ pw/n ≤ 1/3 + o(1).
+
+**Closing the gap from below is hard**
+
+The lower bound loses in two places: the cut bound (0.104 against the true 0.276 for the mod-4 halves), and dividing by the maximum degree. A sharp lower bound has to argue about vertices directly: a placed vertex x is "closed" only when all ≈√n of its neighbours k² − x are placed.
+
+- **What the circle method gives.** The same method can be pushed to show that edge counts between arbitrary sets are governed by the major arcs, i.e. by residues mod small q, plus a minor-arc error. That suggests a route: for sets A, B that are dense inside two adjacent residue classes, show A has neighbours in all but a small part of B. Then any ordering would behave like a fractional ordering of some H_q.
+- **The obstruction.** The structure lives at every modulus scale at once. Fixing a level L leaves moduli between L and n^δ. Their contribution is at most about L^{−1/2} relative to the full edge count, but the residue classes at level L have size n/lcm(1..L), which is exponentially small in L, so that error swamps the main term. I don't see a quick way around it.
+- **More modest targets.** Improving the 0.026 constant itself, for example with a vertex-isoperimetric version of the mod-4 argument, looks feasible.
+
+I can add the upper bound to the bounds paper: the q = 4 proof in the
+text, a table like the one above, the q = 96 certificate in the data
+appendix, and the conjecture with this evidence. The scratch scripts
+are in the VM, under `~/pwub`.
+
+Question
+========
+Add the upper bound to the paper. As far as the profinite graph, since
+Z-hat is compact (but totally disconnected), can we do analysis on
+that to perhaps construct some sort of analytic function? Something
+like this is described in
+`/Users/victorsmiller/Mathematics/Files/lenstra/Cantor.dvi`
+
+Also `/Users/victorsmiller/Mathematics/Files/lenstra/fibo.pdf`
+
+Answer
+======
+The upper bound is in the bounds paper, short and long versions, and both compile cleanly; I've updated the PDFs.
+
+**Paper changes**
+- **Proposition 4.7** (new, in §4.2): pw(G(n)) ≤ ⌈n/q⌉(pw(H_q)+1) for every q. Here H_q is the graph on Z/q with r ~ s when r + s is a square mod q. In particular:
+  - pw ≤ 2⌈n/4⌉, by hand: H₄ is the path 0–1–3–2.
+  - pw ≤ 32⌈n/96⌉ ≤ n/3 + 32, computer-verified.
+
+  The text now states the proved range: 0.0259n(1 − o(1)) ≤ pw ≤ n/3 + 32.
+- **Table 2**: exact pw(H_q) for q = 4 to 128. Its caption notes that odd moduli do worse, because squares are dense mod an odd prime and sparse mod 2^k.
+- **Remark 4.8**, on the right constant:
+  - With q = 96 the residue-class orderings have width 0.324n–0.331n on G(n) itself, for n = 500 to 20,000, and the order within each class makes no difference.
+  - The conjectured limit is about 0.32.
+  - It says what a matching lower bound would need: vertex isoperimetry at every residue scale.
+- **Appendix C** (new): the proof of Proposition 4.7, with the H₉₆ ordering printed as the certificate.
+- **Checker**: `hamiltonian/bounds/pw_upper.py` verifies the certificate and evaluates the orderings on G(n). The certificate itself is stored in `data/bounds/pw_upper_h96.txt`.
+- **Also updated**: the intro's Results list and the pathwidth remark both mention the upper bound.
+- **Cleanup**: the appendix still had the standalone note's old remarks. They contained claims I couldn't back up: "no set we tried was smaller", "most of the loss is the degree", "about 20%", and "an O(n) upper bound is trivial". I removed them from the appendix, since the main text covers the same ground correctly. I fixed the same remarks in `pathwidth_linear.tex` as well; it now cites the bounds paper for the n/3 bound, via a new `MillerBounds` bib entry.
+
+**Lenstra's notes and analysis on Ẑ**
+
+`Cantor.dvi` and `fibo.pdf` treat Ẑ in factorial digits. Functions like s ↦ 2^s and s ↦ F_s extend from ℕ by continuity and are *locally analytic*: around each s₀ they have power series with profinite-integer coefficients. That lets Newton/Hensel iteration solve 2^x = x (one solution) and F_s = s (eleven solutions). Here is how I think that relates to our profinite graph.
+
+- **Harmonic analysis on Ẑ gives a genuine analytic function, though not of Lenstra's kind.** Write Ĝ(ξ) = G(a,q)/q for ξ = a/q, the normalized Gauss sum.
+  - The profinite adjacency operator f ↦ E_k f(k² − α) sends the character e(ξα) to Ĝ(ξ)e(−ξα).
+  - The Gauss sums factor over primes, so its "spectral zeta function" is an Euler product:
+
+    **Z(s) = Σ_{ξ∈ℚ/ℤ} |Ĝ(ξ)|^{2s} = ζ(s−1) / ((1 − 2^{−s}) ζ(s))**, valid for Re s > 2.
+
+    The odd part is Σ_{q odd} φ(q) q^{−s}, because |G(a,q)|² = q for odd q. The 2-adic factor is 1/(1 − 2^{1−s}), because G(a,2) = 0 and |Ĝ| = 2^{(1−k)/2} at 2^k. I checked the formula numerically: summing q ≤ 300 gives 1.5599 at s = 3 against the formula's 1.5639 (the tail accounts for the gap), and 1.18466 against 1.18467 at s = 4.
+  - **What it measures.** Z(s) collects the singular-series constants of the closed-walk counts. The pole at s = 2 is the profinite shadow of a known fact: x+y, y+z, z+w, w+x all squares forces a² + c² = b² + d². Sums of two squares have average multiplicity of order log, so I'd expect 4-cycles in G(n) to grow like n² log n rather than n². I haven't checked that count numerically.
+  - **Its limits.** It's about spectra, so it reproduces edge-isoperimetry (the 1 − 1/√2 gap is max_{ξ≠0} |Ĝ(ξ)|) but not pathwidth.
+- **Where pathwidth lives in the limit.** A placed vertex α is closed once its whole neighbourhood Sq − α is placed. So the limiting problem is isoperimetric: for a set A ⊂ Ẑ of Haar measure t, how small can μ(Sq − A) be? Call that profile Φ(t); a profile like it should determine ρ_∞ ≈ 0.32. That is a Kneser-type sumset problem on a compact group. It is measure-theoretic rather than analytic, and the CRT splits Sq into a product over primes, which may help. I don't see a Lenstra-style analytic function that computes Φ.
+- **The hard part is the transfer, not the limit.** In G(n) a vertex closes when its √n specific neighbours k² − x are placed, not the whole of Sq − x. Making finite n inherit the limit's constraint needs the equidistribution of those neighbourhoods at every modulus up to n^δ. That is the obstruction I described last time.
+
+Where Lenstra-style local analyticity might genuinely enter is the
+Ẑ-adic interpolation of quantities like the density of σ, the
+pushforward of Haar measure under squaring. Locally it looks like ∏_p
+(1 + (x/p)), which is singular as a measure. I'd treat that as
+speculative.
+
+
+
