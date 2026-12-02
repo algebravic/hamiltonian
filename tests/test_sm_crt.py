@@ -112,7 +112,8 @@ def test_no_wrap_before_risky_step(setup):
             adj = build_graph({N}); order = best_bfs_order(adj, {N})
             m.count_hamiltonian_paths_sm({N}, order, adj, ram_bytes={RAM},
                                          _word_bits={bits}, instrument=True,
-                                         prune="none")  # wraps calibrated unpruned
+                                         prune="none", dangling_check=False)
+            # wraps calibrated on the unpruned tables (before the dangling check)
         """)
         p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                            cwd=str(__import__("pathlib").Path(__file__).resolve().parents[1]))

@@ -137,3 +137,19 @@ def test_dangling_check(capfd, n):
     assert on_np == off_np == on
     assert all(a <= b for a, b in zip(s_on_np, s_off_np))
     assert sum(s_on_np) < sum(s_off_np)            # the check does something
+
+
+def test_key17_crt():
+    """Wrapped counts (emulated small words) are recovered by the CRT replay
+    from packed snapshots, as in key16."""
+    n = 40
+    adj = build_graph(n)
+    order = best_bfs_order(adj, n)
+    ref = m.count_hamiltonian_paths_sm(n, order, adj, ram_bytes=RAM, count_cycles=True)
+    m.set_c_variant("key17")
+    try:
+        for bits in (12, 20):
+            assert m.count_hamiltonian_paths_sm(n, order, adj, ram_bytes=RAM, count_cycles=True,
+                                                _word_bits=bits) == ref
+    finally:
+        m.set_c_variant_auto()

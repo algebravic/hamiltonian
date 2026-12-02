@@ -5002,5 +5002,37 @@ Question
 ========
 Yes
 
+Answer
+======
+Now the core edits to the C source.
 
+Now the Python plumbing.
+
+`key17` and the dangling-end check are both implemented and tested. Your n=77 command should now run unchanged: the sort–merge DP sees that the ordering needs 17 slots during a step and switches to `key17` automatically. Everything passes in the VM: the full existing test suite plus the new `tests/test_key17.py`. It's written up as §9 of `doc/key17_design.md`.
+
+**What changed**
+- **`key17` is the same source compiled with `-DHAM_KEY17`, not a copied file.** That departs from the design note, to avoid two 4,700-line copies drifting apart.
+  - The working key is 128 bits with 17 slots. Stored keys stay 64 bits, packed into 63 bits, so tables, runs, spill files, merges, hashing and CRT snapshots are untouched.
+  - Labels are capped at 9 in this build, so every `key17` run checks the label bound as it goes and aborts if it's ever exceeded.
+  - The EH/PEH paths aren't available in this build; they refuse with a message.
+- **Choosing a variant.** It's automatic for the sort–merge DP: `key16` up to 16 slots, `key17` at 17. `--dp-variant` pins one; a pinned `key16` still refuses 17 slots.
+- **The dangling check** is on by default in both variants; `--no-dangling-check` turns it off. With `--verbose` or `--instrument`, the `# sort-merge:` line shows the variant and the dangling setting.
+
+**Tests**
+- Packing and unpacking: exhaustive over the lookup tables, plus 200,000 random 17-slot keys checked for exact round trips and no collisions.
+- Held–Karp on 3 random graphs whose ordering needs exactly 17 slots, with pruning on and off, and the dangling check on and off.
+- G₃₆ with orderings that need 17 slots gives the right counts, paths and cycles.
+- `key17` and `key16` agree on G₄₀ and G₄₄: counts, cycles and every per-step state count.
+- The CRT replay under `key17`, with emulated small words.
+- Dangling check on vs off on G₄₀ and G₄₆:
+  - the counts agree;
+  - with pruning on, the per-step tables are identical;
+  - with pruning off, the tables are never larger and are smaller in total.
+- Two existing tests are calibrated on unpruned tables (`test_sm_crt`, `test_sm_merge`). The CRT test failed once the check changed those tables, so both now pass `dangling_check=False`.
+
+**Still to check on the server**
+- **The cost of `key17`.** On G₄₆ in the VM, `key17` took 5.0–6.2 s against 4.7 s for `key16`, but that's too small and noisy to mean much. To measure it properly, rerun n=70 or 71 with `--dp-variant key17` and compare with your `key16` time. The same run tests the label bound at real sizes.
+- **Confirmation at n=77.** Plan on two runs with different optimal orderings (edges and V₇), as for n=75 and 76.
+
+You committed while I was working, so all of this is in HEAD except my last test edits (`tests/test_key17.py`, `test_sm_crt.py`, `test_sm_merge.py`). Also, `doc/Papers/app_expansion.tex` and `pathwidth_linear.tex` are still untracked. `square_sum_bounds.tex` inputs `app_expansion.tex`, so a fresh checkout won't compile until you add it.
 
