@@ -277,6 +277,29 @@ def _max_fw_ok(adj: dict, order: list, pw_bound: int) -> bool:
     return True
 
 
+_BELL = [1]
+
+
+def bell_number(k: int) -> int:
+    """Exact Bell number B_k (Bell triangle, cached).  _dp_cost used a table
+    that stopped at B_15 and silently clamped larger arguments, so for a
+    frontier of width >= 16 (n = 77) V7 disagreed with kobayashi-pw's V7."""
+    if k >= len(_BELL):
+        row = [1]
+        for _ in range(1, len(_BELL)):          # rebuild the last row
+            nxt = [row[-1]]
+            for x in row:
+                nxt.append(nxt[-1] + x)
+            row = nxt
+        while len(_BELL) <= k:
+            nxt = [row[-1]]
+            for x in row:
+                nxt.append(nxt[-1] + x)
+            row = nxt
+            _BELL.append(row[0])
+    return _BELL[k]
+
+
 def _dp_cost(adj: dict, order: list, pw_bound: int,
              expand_base: float = 1.55,
              density_alpha: float = 0.25,
@@ -307,10 +330,7 @@ def _dp_cost(adj: dict, order: list, pw_bound: int,
     """
     import math
 
-    BELL_PRE = [1,1,2,5,15,52,203,877,4140,21147,115975,678570,
-                4213597,27644437,190899322,1382958545]
-    def bell_n(k):
-        return BELL_PRE[min(k, len(BELL_PRE)-1)]
+    bell_n = bell_number   # exact; the old table stopped at Bell(15) and clamped
 
     n = len(order)
     pos       = {v: i for i, v in enumerate(order)}

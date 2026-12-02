@@ -245,3 +245,23 @@ def test_explicit_cap_single_run():
     adj = _grid(7)
     r = ham_kpw.kpw_order(adj, cost="v7", engine="dsl", max_labels=8)
     assert not r.rounds and r.max_labels <= 8
+
+
+def test_v7_wide_frontier_matches_dsl():
+    """V7 for frontiers of width >= 16: _dp_cost used Bell numbers only up to
+    B_15 (clamping larger arguments) while kobayashi-pw's V7 used B_20, so
+    kpw_order(cost="v7") raised "V7 mismatch" at n = 77 (pw 16).  The
+    cross-check inside kpw_order must now pass."""
+    import random
+    from hamiltonian.claude.ham_ordering import bell_number
+    from kobayashi_pw.orders import BELL
+    assert all(bell_number(k) == BELL[k] for k in range(len(BELL)))
+    rnd = random.Random(1)                      # n = 40, average degree 10: pw = 20
+    n = 40
+    adj = {v: set() for v in range(1, n + 1)}
+    while sum(len(a) for a in adj.values()) < 10 * n:
+        v, w = rnd.sample(range(1, n + 1), 2)
+        adj[v].add(w); adj[w].add(v)
+    adj = {v: sorted(a) for v, a in adj.items()}
+    r = ham_kpw.kpw_order(adj, cost="v7", engine="dsl")   # raised before the fix
+    assert r.pw >= 16
