@@ -1691,64 +1691,61 @@ v4 + SA V5 & Hybrid geometric proxy (current) & $\approx 25$\,s\\
 
 Table~\ref{tab:counts} lists the counts obtained, which form OEIS
 sequence A071983.
-Values for $n\le 61$ were computed with the extendible-hashing version on a
-laptop; the values for $57\le n\le 61$ were reproduced by the sort--merge
-version on the Linux machine.
-Values for $62\le n\le 77$ were computed only with the sort--merge version.
-All DP times in the table are for the sort--merge version on the Linux
-machine, and exclude the ordering computation
-(MaxSAT followed by simulated annealing, $5$--$37$ minutes).
-The values for $62\le n\le 74$ were computed with the code of mid-April,
-which used $24$-byte entries and re-sorted the table after each introduce;
-the value for $n=75$ was computed with the current code ($16$-slot keys and
-pruning, Section~\ref{sec:prune}), twice, with two different optimal orderings
-(see below).
-For $n=74$ four runs gave the same count: the first with the earlier code
-($3449$\,s, shown in the table), and three with the later code ($945$, $957$
-and $1205$\,s).
-All four used the same ordering, so they check the code changes but not the
-ordering.
-Of the $2500$\,s saved, about $1400$\,s is the removed sort after the
-introduce, $760$\,s is merging (including three steps that no longer spill to
-SSD because entries are smaller), and $280$\,s is flushing; the time spent
-generating states did not change.
-The times for $62\le n\le 73$ would presumably fall by a similar factor with
-the later code.
+Values for $n\le 61$ were first computed with the extendible-hashing version on a
+laptop, and values for $62\le n\le 74$ with the sort--merge code of mid-April.
+All of them have since been recomputed with the current code (sort--merge,
+pruning (Section~\ref{sec:prune}), $16$-slot keys, and orderings minimising the
+edge-count cost over the pathwidth-optimal orderings): on the $64$-core Linux
+machine for $58\le n\le 77$, and on the M3 Pro laptop ($18$\,GB, $6$ threads) for
+$58\le n\le 75$. Every recomputed value agrees with the first one.
+The table gives the DP times of these runs; they exclude the ordering, which now
+takes at most $7$\,s.
+For $n=74$ the April code took $3449$\,s and later code $945$--$1205$\,s; the
+current code takes $309$\,s.
+Of the $2500$\,s saved between the April and the later code, about $1400$\,s
+was a sort after each introduce that was removed, $760$\,s merging (three steps
+no longer spilled to SSD once entries were smaller) and $280$\,s flushing.
+Up to $n=59$ the laptop is as fast as the $64$-core machine; for $62\le n\le 71$
+the larger machine is about three times faster, and the ratio grows to $3.7$ at
+$n=74$ and $4.8$ at $n=75$.
 
 \begin{table}[H]
 \centering
 \caption{Undirected Hamiltonian paths in~$G_n$. $\pw$ is the width of the
-ordering used, which is the pathwidth.}
+ordering used, which is the pathwidth. DP times in seconds, current code with the
+edge-count ordering, on the $64$-core Linux machine and on the M3 Pro laptop.}
 \label{tab:counts}
-\begin{tabular}{rrrr}
+\begin{tabular}{rrrrr}
 \toprule
-$n$ & $\pw$ & $|\text{Ham}(G_n)|$ & DP time\\
+ & & & \multicolumn{2}{c}{DP time (s)}\\
+\cmidrule(l){4-5}
+$n$ & $\pw$ & $|\text{Ham}(G_n)|$ & Linux & M3 Pro\\
 \midrule
 56 & & 47{,}746{,}712{,}739 & \\
-57 & 11 & 68{,}092{,}497{,}615 & 27\,s\\
-58 & 12 & 123{,}092{,}214{,}818 & 86\,s\\
-59 & 13 & 332{,}409{,}010{,}079 & 73\,s\\
-60 & 13 & 783{,}175{,}077{,}980 & 202\,s\\
-61 & 14 & 3{,}711{,}439{,}128{,}718 & 699\,s\\
-62 & 14 & 19{,}133{,}360{,}717{,}991 & 1049\,s\\
-63 & 14 & 121{,}460{,}168{,}051{,}419 & 1162\,s\\
-64 & 14 & 329{,}054{,}896{,}751{,}390 & 1551\,s\\
-65 & 14 & 780{,}444{,}607{,}816{,}976 & 1643\,s\\
-66 & 14 & 1{,}389{,}466{,}102{,}344{,}323 & 1858\,s\\
-67 & 14 & 2{,}317{,}807{,}210{,}864{,}530 & 1742\,s\\
-68 & 14 & 5{,}019{,}822{,}900{,}252{,}036 & 2167\,s\\
-69 & 14 & 6{,}697{,}388{,}275{,}608{,}246 & 1465\,s\\
-70 & 14 & 12{,}684{,}480{,}251{,}402{,}254 & 1635\,s\\
-71 & 14 & 65{,}830{,}124{,}660{,}217{,}873 & 2795\,s\\
-72 & 14 & 132{,}407{,}660{,}925{,}860{,}729 & 2418\,s\\
-73 & 14 & 536{,}884{,}024{,}745{,}221{,}467 & 2079\,s\\
-74 & 14 & 2{,}176{,}025{,}661{,}130{,}535{,}741 & 3449\,s\\
-75 & 15 & 9{,}231{,}885{,}593{,}047{,}053{,}408$^{\dagger}$ & 1047\,s\\
-76 & 15 & 28{,}772{,}434{,}214{,}332{,}904{,}622$^{\ddagger}$ & 1036\,s\\
-77 & 16 & 98{,}510{,}838{,}812{,}245{,}048{,}911$^{\ddagger}$ & 2784\,s\\
+57 & 11 & 68{,}092{,}497{,}615 &  & \\
+58 & 12 & 123{,}092{,}214{,}818 & 12.0 & 11.3\\
+59 & 13 & 332{,}409{,}010{,}079 & 17.1 & 17.0\\
+60 & 13 & 783{,}175{,}077{,}980 & 31.5 & 43.8\\
+61 & 14 & 3{,}711{,}439{,}128{,}718 & 46.4 & 96.9\\
+62 & 14 & 19{,}133{,}360{,}717{,}991 & 102 & 315\\
+63 & 14 & 121{,}460{,}168{,}051{,}419 & 122 & 349\\
+64 & 14 & 329{,}054{,}896{,}751{,}390 & 143 & 440\\
+65 & 14 & 780{,}444{,}607{,}816{,}976 & 142 & 450\\
+66 & 14 & 1{,}389{,}466{,}102{,}344{,}323 & 147 & 459\\
+67 & 14 & 2{,}317{,}807{,}210{,}864{,}530 & 150 & 457\\
+68 & 14 & 5{,}019{,}822{,}900{,}252{,}036 & 158 & 474\\
+69 & 14 & 6{,}697{,}388{,}275{,}608{,}246 & 158 & 472\\
+70 & 14 & 12{,}684{,}480{,}251{,}402{,}254 & 161 & 486\\
+71 & 14 & 65{,}830{,}124{,}660{,}217{,}873 & 175 & 527\\
+72 & 14 & 132{,}407{,}660{,}925{,}860{,}729 & 206 & 675\\
+73 & 14 & 536{,}884{,}024{,}745{,}221{,}467 & 237 & 800\\
+74 & 14 & 2{,}176{,}025{,}661{,}130{,}535{,}741 & 309 & 1136\\
+75 & 15 & 9{,}231{,}885{,}593{,}047{,}053{,}408$^{\dagger}$ & 572 & 2750\\
+76 & 15 & 28{,}772{,}434{,}214{,}332{,}904{,}622$^{\ddagger}$ & 1036 & \\
+77 & 16 & 98{,}510{,}838{,}812{,}245{,}048{,}911$^{\ddagger}$ & 2784 & \\
 \bottomrule
-\multicolumn{4}{l}{$^{\dagger}$Current code, with pruning; confirmed by a second ordering (see below).}\\
-\multicolumn{4}{l}{$^{\ddagger}$Current code, with pruning, edge-count ordering cost; shared machine (see below).}
+\multicolumn{5}{l}{$^{\dagger}$Confirmed by two other orderings (see below).}\\
+\multicolumn{5}{l}{$^{\ddagger}$Confirmed by a second ordering; shared machine (see below).}
 \end{tabular}
 \end{table}
 
@@ -1769,7 +1766,10 @@ $16$ slots.
 With it, two runs of $n=75$ with different pathwidth-optimal orderings
 (the work-model optimum and the $V_7$ optimum, which differ in $71$ of the
 $75$ positions) both give $H(75)=9{,}231{,}885{,}593{,}047{,}053{,}408$,
-in $1047$ and $963$\,s on the $64$-core machine.
+in $1047$ and $963$\,s on the $64$-core machine; a third run, with the ordering
+minimising the edge-count cost, took $572$\,s.
+The same run on the M3 Pro laptop ($18$\,GB, $6$ threads, a different compiler and
+instruction set) took $2750$\,s and gave the same count.
 Now $H(75)/H(74)\approx4.24$, and the value lies on the asymptotic predictions
 of the companion paper (residual $-0.34$ against the constant-$C$ formula and
 $+2.00$ against the scaling predictor, against $-0.75$ and $+1.95$ at $n=74$).
