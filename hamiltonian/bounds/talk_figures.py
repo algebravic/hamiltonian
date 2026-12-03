@@ -1,4 +1,4 @@
-"""Figures for doc/talk/square_sum_talk.tex (written to doc/talk/figs/).
+"""Figures for doc/Talks/square_sum_talk.tex (written to doc/Talks/figs/).
 
     python -m hamiltonian.bounds.talk_figures
 """
@@ -17,7 +17,7 @@ from .sinkhorn import constant_C
 from .squares import issq
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "doc" / "talk" / "figs"
+OUT = ROOT / "doc" / "Talks" / "figs"
 DATA = ROOT / "data" / "b071983.txt"
 
 

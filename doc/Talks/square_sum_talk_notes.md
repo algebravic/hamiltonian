@@ -14,4 +14,4 @@ Audience notes:
 - On slide 19, stress that B is a theorem, so the remaining question is entirely the lower bound.
 - The [proved] / [conjecture] / [heuristic] tags are on the slides on purpose; mention them once at the start.
 
-Regenerate the figures with `uv run python -m hamiltonian.bounds.talk_figures` from the repo root.
+Regenerate the figures with `uv run python -m hamiltonian.bounds.talk_figures` from the repo root (they go to `figs/`). Build with `make square_sum_talk.pdf`; `make tempclean` removes the intermediate files.

@@ -1,0 +1,228 @@
+\documentclass[11pt]{amsart}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage[margin=1in]{geometry}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\newcommand{\e}{\mathrm{e}}
+\newcommand{\pw}{\operatorname{pw}}
+\newcommand{\norm}[1]{\lVert #1\rVert}
+
+\title{The pathwidth of the square-sum graph grows linearly}
+\author{Victor S. Miller}
+\date{December 1, 2026 (draft)}
+
+\begin{document}
+\begin{abstract}
+Let $G_n$ be the graph on $\{1,\dots,n\}$ in which $x\sim y$ when $x+y$ is a perfect
+square. We show that every set of $\lfloor n/2\rfloor$ vertices has at least
+$(1-1/\sqrt2)\,n^{3/2}/(8\sqrt2)\,(1-o(1))$ edges to its complement, and deduce
+$\pw(G_n)\ge (c-o(1))\,n$ with $c=(1-1/\sqrt2)/(8\sqrt2)\approx0.0259$.
+The factor $1-1/\sqrt2$ is the spectral gap coming from the largest
+normalized Gauss sum, attained at modulus~$4$.
+\end{abstract}
+\maketitle
+
+\section{Statement}
+
+Write $\e(t)=e^{2\pi i t}$ and $\norm{t}$ for the distance from $t$ to the nearest
+integer. For $A\subseteq[n]=\{1,\dots,n\}$ let $e(A,A^c)$ be the number of edges of
+$G_n$ joining $A$ to $[n]\setminus A$.
+
+\begin{theorem}\label{thm:cut}
+For every $A\subseteq[n]$ with $|A|=\lfloor n/2\rfloor$,
+\[
+  e(A,A^c)\ \ge\ \frac{1-1/\sqrt2}{8\sqrt2}\,n^{3/2}\,\bigl(1-O(n^{-\delta})\bigr)
+\]
+for some absolute $\delta>0$.
+\end{theorem}
+
+\begin{corollary}\label{cor:pw}
+$\pw(G_n)\ \ge\ \dfrac{1-1/\sqrt2}{8\sqrt2}\,n\,\bigl(1-O(n^{-\delta})\bigr)$.
+\end{corollary}
+
+\begin{proof}[Proof of the corollary]
+The pathwidth equals the vertex separation number~\cite{Kinnersley}: the minimum over
+orderings of the vertices of the largest number of vertices of a prefix that have a
+neighbour outside the prefix. Take an optimal ordering and its prefix $S$ of size
+$\lfloor n/2\rfloor$. Every edge from $S$ to $S^c$ has its $S$-end among those vertices.
+The degree of $x$ is at most $\#\{k:\ x<k^2\le x+n\}\le\sqrt n+1$. So
+$\pw(G_n)\ge e(S,S^c)/(\sqrt n+1)$, and Theorem~\ref{thm:cut} gives the bound.
+\end{proof}
+
+\section{Reduction to a quadratic form}
+
+Let $K=\lceil\sqrt{2n}\,\rceil$ and $\lambda(s)=2k$ if $s=k^2$ with $1\le k\le K$, and
+$\lambda(s)=0$ otherwise. Since $\lambda(s)\le 2K$ on squares,
+\begin{equation}\label{eq:weight}
+  e(A,A^c)=\sum_{x\in A,\ y\notin A}\mathbf 1_{\square}(x+y)
+  \ \ge\ \frac1{2K}\sum_{x\in A,\ y\notin A}\lambda(x+y).
+\end{equation}
+(Here $x,y\in[n]$, so $x+y\le 2n\le K^2$.) Put $u=\mathbf 1_A-\tfrac12$ on $[n]$. Then
+$\mathbf 1_A(x)\mathbf 1_{A^c}(y)=\tfrac14+\tfrac12(u(x)-u(y))-u(x)u(y)$. The middle
+term sums to zero against the symmetric weight $\lambda(x+y)$. Hence
+\begin{equation}\label{eq:split}
+  \sum_{x\in A,\ y\notin A}\lambda(x+y)=\frac14\sum_{x,y\in[n]}\lambda(x+y)\;-\;\Sigma_u,
+  \qquad \Sigma_u=\sum_{x,y\in[n]}u(x)u(y)\lambda(x+y).
+\end{equation}
+
+\emph{The first term.} With $r(s)=\#\{(x,y)\in[n]^2:x+y=s\}$,
+$\sum_{x,y}\lambda(x+y)=\sum_{k\le K}2k\,r(k^2)$. The function $t\mapsto 2t\,r(t^2)$ has
+total variation $O(n^{3/2})$ on $[0,K]$. Comparing the sum with
+$\int_0^K 2t\,r(t^2)\,dt=\int_0^{2n}r=n^2$ gives $\frac14 n^2+O(n^{3/2})$.
+
+\emph{The quadratic form.} We have $\sum_x u(x)^2=n/4$ and $\sum_x u(x)=|A|-n/2\in\{0,-\tfrac12\}$.
+With $U(\theta)=\sum_{x\le n}u(x)\e(-x\theta)$ and $T(\theta)=\sum_{k\le K}2k\,\e(k^2\theta)$,
+\[
+  \Sigma_u=\int_0^1 U(\theta)^2\,T(\theta)\,d\theta .
+\]
+
+\begin{lemma}[main lemma]\label{lem:main}
+$\displaystyle |\Sigma_u|\ \le\ \frac1{\sqrt2}\cdot\frac{n^2}4+O(n^{2-\delta}).$
+\end{lemma}
+
+Theorem~\ref{thm:cut} follows from \eqref{eq:weight}, \eqref{eq:split} and the lemma:
+\[
+  e(A,A^c)\ \ge\ \frac1{2K}\Bigl(1-\frac1{\sqrt2}\Bigr)\frac{n^2}4\,(1-O(n^{-\delta})),
+\]
+and $2K=2\sqrt{2n}\,(1+O(n^{-1/2}))$.
+
+\section{Proof of the main lemma}
+
+Fix $Q=n^{1/10}$ and $P=K^2/Q$.
+
+\emph{Arcs.} For $1\le q\le Q$ and $(a,q)=1$, let
+$\mathfrak M(q,a)=\{a/q+\beta:\ |\beta|\le\eta_q\}$ with $\eta_q=1/(qP)$. These arcs are
+disjoint, since $1/(qq')>\eta_q+\eta_{q'}$ when $P>2Q$. Let $\mathfrak M$ be their union
+and $\mathfrak m=[0,1)\setminus\mathfrak M$. By Dirichlet's theorem, each $\theta$ has
+$q\le P$ and $(a,q)=1$ with $|\theta-a/q|\le 1/(qP)\le q^{-2}$. If $\theta\in\mathfrak m$,
+then $q>Q$.
+
+\emph{Minor arcs.} Let $S(t)=\sum_{j\le t}\e(j^2\theta)$. Partial summation gives
+$|T(\theta)|\le 4K\max_{t\le K}|S(t)|$. For $t\le KQ^{-1/4}$ we use $|S(t)|\le t$. For
+$KQ^{-1/4}<t\le K$ and $Q<q\le P$, Weyl's inequality \cite[Lemma~2.4]{VaughanHL} gives
+\[
+  |S(t)|\ \ll_\varepsilon\ t^{1+\varepsilon}\Bigl(\frac1q+\frac1t+\frac q{t^2}\Bigr)^{1/2}
+  \ \ll\ K^{1+\varepsilon}\bigl(Q^{-1}+K^{-1}Q^{1/4}+Q^{-1/2}\bigr)^{1/2}
+  \ \ll\ K^{1+\varepsilon}Q^{-1/4},
+\]
+because $q/t^2\le P/(K^2Q^{-1/2})=Q^{-1/2}$. Hence
+$\sup_{\mathfrak m}|T|\ll K^{2+\varepsilon}Q^{-1/4}\ll n^{1-1/40+\varepsilon}$, and
+\[
+  \Bigl|\int_{\mathfrak m}U^2T\Bigr|\ \le\ \sup_{\mathfrak m}|T|\int_0^1|U|^2
+  \ \ll\ n^{2-1/40+\varepsilon}.
+\]
+
+\emph{Approximation on a major arc.} Let $G(a,q)=\sum_{r\bmod q}\e(ar^2/q)$ and
+$J(\beta)=\int_0^{K^2}\e(v\beta)\,dv$.
+
+\begin{lemma}\label{lem:major}
+For $\theta=a/q+\beta\in\mathfrak M(q,a)$,
+$T(\theta)=\frac{G(a,q)}q\,J(\beta)+E$ with $|E|\le 13\,QK$.
+\end{lemma}
+
+\begin{proof}
+Write $k=r+qm$ with $1\le r\le q$. Then $\e(ak^2/q)=\e(ar^2/q)$, and
+\[
+  T(\theta)=\sum_{r=1}^{q}\e(ar^2/q)\sum_{\substack{m\ge0\\ r+qm\le K}}\phi(r+qm),
+  \qquad \phi(t)=2t\,\e(t^2\beta).
+\] For a function $\phi$ of bounded variation $V$ on $[0,K]$,
+\[
+  \Bigl|\sum_{m}\phi(r+qm)-\frac1q\int_0^K\phi\Bigr|\le V+\sup|\phi| .
+\]
+Here $\sup|\phi|\le2K$ and
+$V\le\int_0^K(2+8\pi t^2|\beta|)\,dt\le2K+9|\beta|K^3$. Summing over the $q$ residues,
+and using $\frac1q\int_0^K 2t\,\e(t^2\beta)\,dt=\frac1qJ(\beta)$, gives
+$|E|\le q(4K+9|\beta|K^3)\le4QK+9K\cdot qK^2\eta_q=4QK+9QK$.
+\end{proof}
+
+Since the arcs are disjoint, Lemma~\ref{lem:major} gives
+\[
+  \int_{\mathfrak M}U^2T=\sum_{q\le Q}\sum_{(a,q)=1}\frac{G(a,q)}q
+  \int_{|\beta|\le\eta_q}U(\tfrac aq+\beta)^2J(\beta)\,d\beta\;+\;O\Bigl(QK\int_0^1|U|^2\Bigr),
+\]
+and the error is $O(Qn^{3/2})=O(n^{1.6})$.
+
+\emph{From $J$ to an exact identity.} Let $M=K^2+1$ and $V_M(\beta)=\sum_{0\le m<M}\e(m\beta)$.
+\begin{itemize}
+\item \textbf{Comparison.} For $|\beta|\le\eta_q\le Q/K^2$, comparing the sum with the
+integral term by term gives $|J(\beta)-V_M(\beta)|\le1+2\pi|\beta|K^2\le1+2\pi Q$.
+Since $|G(a,q)/q|\le1$, replacing $J$ by $V_M$ costs $O(Q\int|U|^2)=O(Qn)$ in total.
+\item \textbf{The exact identity.} Every $x+y$ lies in $[2,2n]\subseteq[0,M-1]$, so
+$\int_0^1\e(m\beta)\e(-(x+y)\beta)\,d\beta=\mathbf 1[m=x+y]$ gives
+\[
+  \int_0^1U(\tfrac aq+\beta)^2V_M(\beta)\,d\beta=U(\tfrac aq)^2 .
+\]
+Therefore
+\[
+  \int_{|\beta|\le\eta_q}U(\tfrac aq+\beta)^2V_M(\beta)\,d\beta
+  =U(\tfrac aq)^2-\int_{\eta_q<\norm\beta}U(\tfrac aq+\beta)^2V_M(\beta)\,d\beta .
+\]
+\end{itemize}
+
+\emph{The tails.} We use $|V_M(\beta)|\le1/(2\norm\beta)$, $|G(a,q)|\le\sqrt{2q}$, and the
+fact that the fractions $a/q$ with $q\le Q$ are $Q^{-2}$-spaced. The total of the tails is
+at most
+\[
+  \int_0^1|U(\theta)|^2\ \sum_{q\le Q}\sum_{(a,q)=1}\frac{|G(a,q)|}{q}\,
+  \frac{\mathbf 1[\norm{\theta-a/q}>\eta_q]}{2\norm{\theta-a/q}}\,d\theta .
+\]
+For fixed $\theta$, the inner sum has two kinds of term.
+\begin{itemize}
+\item \textbf{Near fractions.} At most three fractions lie within $Q^{-2}$ of $\theta$.
+Each contributes at most
+$\frac{\sqrt{2q}}q\cdot\frac1{2\eta_q}=\frac{\sqrt{2q}\,P}2\le\frac{K^2}{\sqrt{2Q}}$.
+\item \textbf{Far fractions.} At most two fractions lie in each annulus
+$j/Q^2\le\norm{\theta-a/q}<(j+1)/Q^2$. These contribute at most
+$\sum_{j\ge1}Q^2/j\ll Q^2\log Q$.
+\end{itemize}
+Since $\int|U|^2=n/4$, the tails total $O\bigl(n(K^2Q^{-1/2}+Q^2\log Q)\bigr)=O(n^{2-1/20})$.
+
+\emph{The main term.} Collecting everything,
+\[
+  \Sigma_u=\sum_{q\le Q}\sum_{(a,q)=1}\frac{G(a,q)}q\,U(\tfrac aq)^2+O(n^{2-\delta}).
+\]
+The term $q=1$ is $U(0)^2=(\sum u)^2\le\frac14$. For $q\ge2$ and $(a,q)=1$, $|G(a,q)|/q\le1/\sqrt2$:
+\begin{itemize}
+\item $G=0$ for $q\equiv2\pmod 4$;
+\item $|G|=\sqrt q$ for $q$ odd, so $|G|/q\le1/\sqrt3$;
+\item $|G|=\sqrt{2q}$ for $4\mid q$, so $|G|/q\le1/\sqrt2$, with equality at $q=4$.
+\end{itemize}
+By the large sieve inequality \cite{MontgomeryVaughan73},
+$\sum_{q\le Q}\sum_{(a,q)=1}|U(a/q)|^2\le(n-1+Q^2)\sum u^2$. Hence
+\[
+  |\Sigma_u|\le\frac14+\frac1{\sqrt2}(n+Q^2)\frac n4+O(n^{2-\delta})
+  =\frac1{\sqrt2}\cdot\frac{n^2}4+O(n^{2-\delta}),
+\]
+which proves Lemma~\ref{lem:main}, with any $\delta<1/40$. \qed
+
+\section{Remarks}
+
+\begin{remark}[sharpness of the factor]
+The constant $1/\sqrt2$ comes from $q=4$, and residue classes mod $4$ come close to it.
+At $n=20000$, $A=\{x\equiv0,1\pmod4\}$ has $e(A,A^c)/(\frac14n^{3/2})=0.276$, half of the
+random-set value $0.552$. Theorem~\ref{thm:cut} guarantees $0.104$. It was the smallest
+among the residue-class sets, intervals and random halves we tried.
+\end{remark}
+
+\begin{remark}[the constant in the corollary]
+The data give $\pw(G_n)/n\approx0.18$--$0.23$ for $50\le n\le75$, against $0.026$ here.
+The loss is split between the cut bound ($0.104$ against $0.276$ above) and the division
+by the maximum degree $\sqrt n$. In the other direction, ordering $[n]$ by residue classes
+modulo $96$, in an optimal ordering of the graph on $\mathbb Z/96$ with $r\sim s$ when $r+s$ is
+a square, gives $\pw(G_n)\le32\lceil n/96\rceil\le n/3+32$ (see the companion paper
+\cite{MillerBounds}). The right constant is open; the data suggest about $0.32$.
+\end{remark}
+
+\begin{remark}[consequence for frontier dynamic programs]
+Any frontier DP for $G_n$ must pass through a frontier of width at least $(c-o(1))n$. The
+number of possible states there is $S_D(w)$ with $\log S_D(w)\sim\frac w2\log w$, which
+gives $\exp(\Omega(n\log n))$ possible states. That the DP actually has to store a
+constant fraction of them is observed in our runs, but not proved.
+\end{remark}
+
+\bibliographystyle{amsplain}
+\bibliography{square_sum}
+\end{document}
