@@ -37,6 +37,7 @@ Options
 -------
   --graph FILE     Read graph from a DIMACS file instead of building G_n.
   --ordering M     kpw (default), maxsat, or bfs.
+  --eh             Use the single-threaded EH backend (default: parallel sort-merge).
   --prune P        (sort-merge) drop (default), report or none.
   --no-dangling-check  Keep states with > 2 path ends (default: discard them).
   --kpw-cost C     (kpw) edges (default: bound on DP state-graph edges), work, v7 or v2.
@@ -384,10 +385,14 @@ def parse_args():
                         "counts) — useful for diagnosing slow or stuck ordering runs.")
 
     # --- DP options ---
+    p.add_argument("--eh", action="store_true",
+                   help="Use the single-threaded extendible-hashing (EH+rsort) DP backend, "
+                        "the default before 2026-12-03.  The default is the parallel "
+                        "sort-merge backend, which is faster at every size we have run; "
+                        "run storage (RAM vs disk) is chosen per step from the available RAM.")
     p.add_argument("--sort-merge", action="store_true",
-                   help="Use sort-merge DP backend instead of EH+rsort. "
-                        "Run storage (RAM vs file-backed) is chosen automatically "
-                        "per step based on available physical RAM.")
+                   help="Use the sort-merge backend (the default; kept so that existing "
+                        "command lines still work).  Cannot be combined with --eh.")
     p.add_argument("--prune", choices=["drop", "report", "none"], default="drop",
                    help="(sort-merge only) Completability pruning after each step "
                         "(doc/sm_prune_design.md): drop (default) discards states that "
@@ -671,8 +676,11 @@ def _run_one(label, n_vertices, G, adj, args, use_pw):
         time.sleep(0.5)
 
     # --- Checkpoint path ---
+    # Only the EH backend checkpoints; the sort-merge backend would ignore an
+    # automatic path and print a warning on every run, so it gets one only
+    # when the user asks (--checkpoint), which then warns as before.
     ckpt_path = args.checkpoint
-    if not ckpt_path and n_vertices >= 50:
+    if not ckpt_path and n_vertices >= 50 and args.eh:
         safe_label = label.replace('/', '_').replace(' ', '_')
         ckpt_path = os.path.join(tempfile.gettempdir(),
                                  f"ham_ckpt_{safe_label}.bin")
@@ -681,7 +689,9 @@ def _run_one(label, n_vertices, G, adj, args, use_pw):
     verbose = args.verbose or args.profile
     t_dp = time.time()
     _cc = getattr(args, 'cycles', False)
-    if args.sort_merge:
+    if args.sort_merge and args.eh:
+        sys.exit("--sort-merge and --eh are mutually exclusive")
+    if not args.eh:
         result = count_hamiltonian_paths_sm(
             n_vertices, order, adj,
             verbose=verbose,

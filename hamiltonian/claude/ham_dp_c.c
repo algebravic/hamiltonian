@@ -4657,7 +4657,7 @@ static int sm_run_steps(SMRunState *R, int s0, int n,
                         " live=%.1f%%\n", tag, step, R->curr->cnt, nd, nc,
                         R->curr->cnt ? 100.0 * (double)(R->curr->cnt - nd - nc)
                                        / (double)R->curr->cnt : 100.0);
-            } else if (sm_prune_mode == 2 && (verbose || instrument)) {
+            } else if (sm_prune_mode == 2 && verbose) {   /* not with --instrument alone */
                 fprintf(stderr, "%s  [prune] step=%d states=%zu dropped_raw=%zu\n",
                         tag, step, R->curr->cnt, (size_t)sm_prune_dropped);
             }
