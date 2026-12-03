@@ -137,8 +137,8 @@
 \vspace{0.05cm}
 \textbf{\color{midblue}Results and Lessons}
 \begin{itemize}
-  \item $n=61$: 97\,min, $<$2\,GB (laptop)
-  \item $n\le 76$: 768\,GB, 64 cores
+  \item $n=61$ on a laptop: 97\,min (EH) $\to$ 95\,s now
+  \item $n\le 77$: 768\,GB, 64 cores
   \item What still needs checking
 \end{itemize}
 \end{columns}
@@ -1040,7 +1040,7 @@ Single runs; counts identical (3711439128718).
 \begin{itemize}
   \item Main message: the iterations compound, and the lessons apply beyond this DP.
   \item Progression for $n=58$ and the $n=61$ profile (2 min): profile per step; 65\% of the $n=61$ time is in four steps.
-  \item Results to $n=76$ (2 min): say that the per-$n$ times on this slide come from different code versions; the counts are the point.
+  \item Results to $n=77$ (2 min): say that the per-$n$ times on this slide come from different code versions; the counts are the point.
   \item Lessons (3 min, two slides): pick three or four; end with ``an answer at a new boundary is a conjecture''.
   \item Thank-you slide: questions.
 \end{itemize}}
@@ -1147,7 +1147,7 @@ Step & $f_s$ & $\nb$ & In & Out & Time \\
 \end{columns}
 \end{frame}
 
-\begin{frame}{Sort--Merge Results: $n\le 76$ on 768\,GB / 64 Cores}
+\begin{frame}{Sort--Merge Results: $n\le 77$ on 768\,GB / 64 Cores}
 \footnotesize
 \begin{columns}[c]
 \column{0.56\textwidth}
@@ -1159,8 +1159,6 @@ Step & $f_s$ & $\nb$ & In & Out & Time \\
 $n$ & width & $|\mathrm{Ham}(G_n)|$ & DP time \\
 \midrule
 61 & 14 & 3{,}711{,}439{,}128{,}718 & 699\,s \\
-62 & 14 & 19{,}133{,}360{,}717{,}991 & 1049\,s \\
-63 & 14 & 121{,}460{,}168{,}051{,}419 & 1162\,s \\
 64 & 14 & 329{,}054{,}896{,}751{,}390 & 1551\,s \\
 65 & 14 & 780{,}444{,}607{,}816{,}976 & 1643\,s \\
 66 & 14 & 1{,}389{,}466{,}102{,}344{,}323 & 1858\,s \\
@@ -1176,12 +1174,14 @@ $n$ & width & $|\mathrm{Ham}(G_n)|$ & DP time \\
 75 & 15 & 9{,}231{,}885{,}593{,}047{,}053{,}408$^\dagger$ & 1047\,s \\
 \rowcolor{accent!12}
 76 & 15 & 28{,}772{,}434{,}214{,}332{,}904{,}622$^\ddagger$ & 1036\,s \\
+\rowcolor{accent!12}
+77 & 16 & 98{,}510{,}838{,}812{,}245{,}048{,}911$^\ddagger$ & 2784\,s \\
 \bottomrule
 \end{tabular}}
 
 \vspace{0.05cm}
 {\tiny $^\dagger$ current code with pruning; a second ordering ($V_7$, 963\,s) gives the same count; the April value was withdrawn. DP time excludes the ordering
-(MaxSAT + annealing: 5--37\,min). $^\ddagger$ edge-count ordering; $V_7$ (1545\,s) agrees. $n\le 74$: April 13 code. Later code (in-place
+(MaxSAT + annealing: 5--37\,min). $^\ddagger$ edge-count ordering; $V_7$ (1545\,s) / $V_2$ (5093\,s) agree; $n=77$: 17-slot keys. $n\le 74$: April 13 code. Later code (in-place
 introduce, 16-byte entries) did $n=74$ in 945\,s.}
 
 \column{0.40\textwidth}
@@ -1195,13 +1195,13 @@ introduce, 16-byte entries) did $n=74$ in 945\,s.}
 \textbf{Same algorithm, two machines}
 \begin{itemize}
   \item $n=59$, M3 Pro: SM 317\,s vs best EH 385\,s
-  \item $n=61$: laptop EH 97\,min; server SM 12\,min
+  \item $n=61$: laptop EH 97\,min; laptop SM now 95\,s
 \end{itemize}
 
 \vspace{0.1cm}
-\begin{exampleblock}{$n=75$ and $76$ confirmed}
+\begin{exampleblock}{$n=75$, $76$, $77$ confirmed}
   Two optimal orderings (differing in 71 of 75 positions) give the same count.
-  $H(75)/H(74)\approx 4.24$ (the withdrawn April value gave $\approx 300$). Same for $n=76$.
+  $H(75)/H(74)\approx 4.24$ (the withdrawn April value gave $\approx 300$). Same for $n=76$ and $77$.
 \end{exampleblock}
 \end{columns}
 \end{frame}
@@ -1310,7 +1310,7 @@ orderings agree on the corrected count.
       $\xrightarrow{\text{rsort}}$ cache locality
       $\xrightarrow{\text{free()}}$ OS page reclaim
       $\xrightarrow{\text{sort--merge}}$ parallel\\[5pt]
-      \textcolor{lightblue}{$n=61$ in 97 minutes on a laptop; $n\le 76$ on 64 cores}};
+      \textcolor{lightblue}{$n=61$ on a laptop: 97 min, now 95 s; $n\le 77$ on 64 cores}};
     \end{tikzpicture}
 
     \vspace{0.4cm}

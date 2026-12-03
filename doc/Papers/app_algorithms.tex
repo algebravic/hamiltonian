@@ -99,7 +99,10 @@ once per insertion.
 \item Freed slabs are returned to the operating system explicitly.
 \end{itemize}
 With these measures, $n=61$ (width $14$; peak $6.2\cdot10^8$ states in one step) runs in
-$97$ minutes in under $2$\,GB of memory on a laptop (Apple M3 Pro). The largest cases, up to $n=76$, were run on a machine with $768$\,GB of memory and $64$ cores,
+$97$ minutes in under $2$\,GB of memory on a laptop (Apple M3 Pro). With the sort--merge
+version described next, the pruning of \cite{MillerEngineering} and an ordering chosen for a
+small state-graph edge count, the same laptop now takes $95$\,s for $n=61$ (six threads, peak
+$5.5\cdot10^7$ states). The largest cases, up to $n=77$, were run on a machine with $768$\,GB of memory and $64$ cores,
 with a parallel sort--merge version of the same step. Each source state and each subset of
 back-edges contributes independently, and only the summation of counts with equal keys couples
 them. So $P$ workers process disjoint contiguous slices of the current table. Each worker writes
@@ -108,9 +111,9 @@ deduplicates into sorted runs, kept in memory or spilled to SSD. The runs are th
 deduplication by $P$ threads, each owning a disjoint interval of hash space chosen from sampled
 splitters. Because each table is stored in hash order, a contiguous slice is in effect a random
 sample of states, so static slices balance the very uneven per-state work: the slowest worker
-was within $20\%$ of the mean on the dominant steps. The runs for $n=75$ and $n=76$ are the only ones that
-reach frontier width $15$. Each value was confirmed by two runs with different optimal
-orderings; an earlier value for $n=75$, computed with a $15$-slot state encoding, was withdrawn. Details of the implementation will appear separately \cite{MillerEngineering}.
+was within $20\%$ of the mean on the dominant steps. The runs for $n=75$ and $n=76$ reach frontier width $15$, and $n=77$ width $16$, which
+needs a $17$-slot state key (a $128$-bit key inside a step, packed into $63$ bits when stored).
+Each of these values was confirmed by two runs with different optimal orderings; an earlier value for $n=75$, computed with a $15$-slot state encoding, was withdrawn. Details of the implementation will appear separately \cite{MillerEngineering}.
 
 \subsection{The lifting step and the glue}
 

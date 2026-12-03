@@ -79,7 +79,7 @@ For each positive integer~$n$, define the \emph{square-sum graph}~$\Gn$ to be
 the undirected graph on vertex set $\{1,\ldots,n\}$ in which vertices $i$ and~$j$
 are adjacent if and only if $i+j$ is a perfect square.
 We describe an algorithmic journey to compute the exact number of Hamiltonian
-paths in~$\Gn$ for all~$n \le 76$,
+paths in~$\Gn$ for all~$n \le 77$,
 a computation previously limited to $n \le 56$ by memory constraints.
 
 Starting from a \texttt{graphillion}-based ZDD enumeration paired with a
@@ -144,7 +144,7 @@ Sections~\ref{sec:dp}--\ref{sec:memory} describe the sequence of
 engineering improvements, each motivated by empirical profiling.
 Section~\ref{sec:eh} describes the extendible-hashing version used up to
 $n=61$ on a laptop, and Section~\ref{sec:sm} the parallel sort--merge version
-used for $62\le n\le 76$.
+used for $62\le n\le 77$.
 Section~\ref{sec:kpw} describes the Kobayashi-based ordering solver that
 replaced the MaxSAT ordering and the annealing.
 Section~\ref{sec:results} summarises the results obtained, and
@@ -1287,7 +1287,7 @@ keeps the resident set below $2$\,GB.
 \label{sec:sm}
 % -------------------------------------------------------
 
-The values for $62\le n\le 76$ were computed on a Linux machine with
+The values for $62\le n\le 77$ were computed on a Linux machine with
 $768$\,GB of memory and $64$ cores, with a parallel variant of the DP step
 that replaces the hash table by sorting and merging.
 This section describes that variant.
@@ -1462,6 +1462,9 @@ threads computed $n=59$ in $317$\,s, against $385$\,s for the best
 extendible-hashing run.
 On the Linux machine, $n=61$ takes $699$\,s of DP time, against $97$ minutes
 for extendible hashing on the laptop.
+With pruning (Section~\ref{sec:prune}) and the edge-count ordering, the sort--merge variant
+now computes $n=61$ on the same laptop in $95$\,s with six threads (peak $5.5\cdot10^7$
+states, $5.9$\,GB resident), and $n=60$ in $44$\,s.
 
 % -------------------------------------------------------
 \section{Pruning States That Cannot Be Completed}
@@ -1682,7 +1685,7 @@ sequence A071983.
 Values for $n\le 61$ were computed with the extendible-hashing version on a
 laptop; the values for $57\le n\le 61$ were reproduced by the sort--merge
 version on the Linux machine.
-Values for $62\le n\le 76$ were computed only with the sort--merge version.
+Values for $62\le n\le 77$ were computed only with the sort--merge version.
 All DP times in the table are for the sort--merge version on the Linux
 machine, and exclude the ordering computation
 (MaxSAT followed by simulated annealing, $5$--$37$ minutes).
@@ -1733,6 +1736,7 @@ $n$ & $\pw$ & $|\text{Ham}(G_n)|$ & DP time\\
 74 & 14 & 2{,}176{,}025{,}661{,}130{,}535{,}741 & 3449\,s\\
 75 & 15 & 9{,}231{,}885{,}593{,}047{,}053{,}408$^{\dagger}$ & 1047\,s\\
 76 & 15 & 28{,}772{,}434{,}214{,}332{,}904{,}622$^{\ddagger}$ & 1036\,s\\
+77 & 16 & 98{,}510{,}838{,}812{,}245{,}048{,}911$^{\ddagger}$ & 2784\,s\\
 \bottomrule
 \multicolumn{4}{l}{$^{\dagger}$Current code, with pruning; confirmed by a second ordering (see below).}\\
 \multicolumn{4}{l}{$^{\ddagger}$Current code, with pruning, edge-count ordering cost; shared machine (see below).}
@@ -1760,6 +1764,9 @@ in $1047$ and $963$\,s on the $64$-core machine.
 Now $H(75)/H(74)\approx4.24$, and the value lies on the asymptotic predictions
 of the companion paper (residual $-0.34$ against the constant-$C$ formula and
 $+2.00$ against the scaling predictor, against $-0.75$ and $+1.95$ at $n=74$).
+The count is below $2^{64}$, although intermediate counts exceeded $64$ bits before pruning
+(Section~\ref{sec:prune}), and their wraps were recovered exactly by the Chinese remainder
+theorem.
 
 \paragraph{The value for $n=76$.}
 $H(76)=28{,}772{,}434{,}214{,}332{,}904{,}622$ was computed by two runs with different
@@ -1770,9 +1777,29 @@ $64$-core machine while it was shared with other jobs, so the times are upper bo
 runs the time per generated contribution was the same, so the ratio of the times is the ratio
 of the work. $H(76)/H(75)\approx3.12$, and the residuals are $-0.25$ against the constant-$C$
 formula and $+2.00$ against the scaling predictor.
-The count is below $2^{64}$; no exact count has yet exceeded $64$ bits, although
-intermediate counts did before pruning (Section~\ref{sec:prune}), and their
-wraps were recovered exactly by the Chinese remainder theorem.
+$H(76)>2^{64}$ is the first count that does not fit in $64$ bits. No state count wrapped:
+each stays below $2^{64}$, and the total is accumulated in $128$ bits.
+
+\paragraph{The value for $n=77$.}
+$n=77$ is the first case with pathwidth $16$, so an ordering needs $17$ slots during a step,
+one more than a $64$-bit key holds. A variant of the program keeps a $128$-bit working key
+inside each step and packs every stored key into $63$ bits. This is possible because a
+completable state has at most two dangling path ends, hence at most $9$ segment labels with
+$17$ slots, so each slot takes one of $12$ values; slots $0$--$14$ are stored as five triples of
+base-$12$ digits ($12^3\le2^{11}$) and slots $15$, $16$ as nibbles. States with a third
+dangling end are discarded when it appears. Tables, runs, merges and spill files are unchanged.
+The variant agrees with Held--Karp on random graphs whose orderings need exactly $17$ slots,
+and with the $16$-slot program on smaller $n$, step by step.
+Two runs with different pathwidth-optimal orderings, differing in all $77$ positions, give
+$H(77)=98{,}510{,}838{,}812{,}245{,}048{,}911$: the edge-count optimum ($2784$\,s; peak $3.64\cdot10^9$
+states, $1.11\cdot10^{11}$ contributions) and the $V_2$ optimum ($5093$\,s; peak
+$6.25\cdot10^9$ states, $1.79\cdot10^{11}$ contributions). A third run, with the $V_7$
+optimum, held $5.1\cdot10^9$ states by step $60$ and ran out of spill space at step $61$.
+Here state counts did wrap, first at step $75$; the exact value was recovered by replaying
+steps $75$--$76$ modulo $2^{61}-1$ and the Chinese remainder theorem, which suffices because
+the Bregman bound, $2^{120.6}$, is below the combined modulus $2^{125}$.
+$H(77)/H(76)\approx3.42$, and the residuals are $-0.07$ against the constant-$C$ formula and
+$+2.05$ against the scaling predictor.
 
 \subsection{Alternative formula}
 
@@ -1793,7 +1820,7 @@ dominating set has size $\approx 5n/6$.
 
 We have described an iterative process of algorithmic engineering that extended
 the frontier of exact Hamiltonian path counting in square-sum graphs from
-$n = 56$ (limited by ZDD memory) to $n = 76$.
+$n = 56$ (limited by ZDD memory) to $n = 77$.
 
 The main technical contributions are:
 \begin{enumerate}[nosep]

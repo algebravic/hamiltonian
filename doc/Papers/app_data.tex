@@ -3,8 +3,8 @@
 All numbers in this appendix were produced by the procedures of \cref{app:algorithms}; the certificates in \cref{app:data-cert} can be checked by hand or by a short independent program.
 \subsection{Exact counts}\label{app:data-counts}
 \Cref{tab:counts} lists $\Ham(n)$, the number of undirected Hamiltonian paths of $G(n)$, for
-$15\le n\le76$. Values for $n\le56$ were first obtained with Graphillion; the dynamic program of
-\cref{alg:frontier} extended the computation to $n=76$.
+$15\le n\le77$. Values for $n\le56$ were first obtained with Graphillion; the dynamic program of
+\cref{alg:frontier} extended the computation to $n=77$.
 For $n\le14$, $\Ham(n)=0$ since $G(n)$ is disconnected.
 \begin{table}[h]\centering\footnotesize
 \begin{tabular}{rr@{\hspace{1.5em}}rr@{\hspace{1.5em}}rr}\toprule
@@ -29,9 +29,9 @@ $n$ & $\Ham(n)$ & $n$ & $\Ham(n)$ & $n$ & $\Ham(n)$\\\midrule
 32 & 392 & 53 & 5511090791 & 74 & 2176025661130535741\\
 33 & 669 & 54 & 9802605881 & 75 & 9231885593047053408\\
 34 & 4041 & 55 & 21164463050 & 76 & 28772434214332904622\\
-35 & 17175 & 56 & 47746712739 &  & \\
+35 & 17175 & 56 & 47746712739 & 77 & 98510838812245048911\\
 \bottomrule\end{tabular}
-\caption{Exact values of $\Ham(n)$, $15\le n\le 76$. The value for $n=75$ replaces an earlier, withdrawn value; see \cref{subsec:barvinok}.}\label{tab:counts}
+\caption{Exact values of $\Ham(n)$, $15\le n\le 77$. The value for $n=75$ replaces an earlier, withdrawn value; see \cref{subsec:barvinok}.}\label{tab:counts}
 \end{table}
 \subsection{Certificates for \texorpdfstring{\cref{cor:seeds}}{the seeds}}\label{app:data-cert}
 Positions are numbered from $1$. A move is given by its window $[i,j]$ and the new content of
@@ -107,7 +107,7 @@ in any of the $24$ cases $u\ne w\in\{1,2,3,4\}$, $n$ odd or even.
 \caption{Left: exhaustive search over all Hamiltonian paths of $G(n)$ from $1$ to $3$ (odd $n\le41$), giving the exact value of $k(n)$. Right: best $k$ among random samples (\cref{alg:seeds}; windows of length $\le24$), so only a lower bound for $k(n)$.}\label{tab:seeds}\end{table}
 \subsection{Numerical tables}\label{app:numerics}
 \paragraph{The constant $C$ (\cref{alg:sinkhorn-cont}).}
-\[\begin{array}{rcc}M & C & \text{max residual}\\400 & -0.6325467 & 2.2e-16\\1600 & -0.6325390 & 3.3e-16\\3200 & -0.6325383 & 3.3e-16\end{array}\]
+\[\begin{array}{rcc}M & C & \text{max residual}\\400 & -0.6325467 & 2.2e-16\\1600 & -0.6325390 & 3.3e-16\\3200 & -0.6325383 & 2.2e-16\end{array}\]
 Also $B=\frac{\sqrt2}2-\frac32\log(1+\sqrt2)=-0.6149536$ and $\log\iint\kappa=-0.5936915$.
 \paragraph{Edge counts (\cref{alg:edges}).}
 \[\begin{array}{rrcc}n & e(G(n)) & e/n^{3/2} & e(G(n)[4\mathbb{Z}])\big/\tfrac1{16}e(G(n))\\10^{4} & 276100 & 0.276100 & 1.9990\\10^{6} & 276141896 & 0.276142 & 2.0000\\10^{8} & 276142369768 & 0.276142 & 2.0000\end{array}\]with $\frac23(\sqrt2-1)=0.276142$.
@@ -121,32 +121,33 @@ and $r_S(n)=\log\Ham(n)-\log\widehat\Ham(n)$ (the scaling predictor of \cref{sub
 $n\le30$, $r_S$ is undefined, because the Sinkhorn scaling does not exist.
 \begin{table}[h]\centering\footnotesize\begin{tabular}{rrr@{\hspace{2em}}rrr}\toprule
 $n$ & $r_C$ & $r_S$ & $n$ & $r_C$ & $r_S$\\\midrule
-15 & +1.24 & --- & 49 & -0.02 & +2.12\\
-16 & +0.94 & --- & 50 & -1.18 & +1.96\\
-17 & +0.61 & --- & 51 & -0.74 & +2.00\\
-23 & -0.78 & --- & 52 & -0.43 & +2.11\\
-25 & -0.57 & --- & 53 & -0.46 & +2.14\\
-26 & -0.91 & --- & 54 & -0.76 & +2.20\\
-27 & -0.38 & --- & 55 & -0.87 & +2.20\\
-28 & -0.55 & --- & 56 & -0.95 & +2.24\\
-29 & -2.13 & --- & 57 & -1.50 & +2.28\\
-30 & -2.68 & --- & 58 & -1.82 & +2.31\\
-31 & -0.43 & +3.11 & 59 & -1.74 & +2.38\\
-32 & -0.93 & +2.53 & 60 & -1.81 & +2.32\\
-33 & -1.04 & +2.00 & 61 & -1.19 & +2.30\\
-34 & +0.11 & +2.49 & 62 & -0.50 & +2.28\\
-35 & +0.89 & +2.54 & 63 & +0.40 & +2.22\\
-36 & -0.07 & +2.47 & 64 & +0.44 & +2.19\\
-37 & -0.69 & +2.29 & 65 & +0.34 & +2.22\\
-38 & -1.56 & +2.40 & 66 & -0.06 & +2.18\\
-39 & -1.38 & +2.63 & 67 & -0.53 & +2.09\\
-40 & -1.81 & +2.48 & 68 & -0.75 & +2.04\\
-41 & -0.83 & +2.47 & 69 & -1.45 & +2.05\\
-42 & -0.67 & +2.48 & 70 & -1.82 & +1.99\\
-43 & -0.06 & +2.51 & 71 & -1.18 & +1.96\\
-44 & +0.05 & +2.39 & 72 & -1.50 & +1.89\\
-45 & +0.10 & +2.23 & 73 & -1.12 & +1.89\\
-46 & +0.46 & +2.24 & 74 & -0.75 & +1.95\\
-47 & +0.21 & +2.30 & 75 & -0.34 & +2.00\\
-48 & +0.12 & +2.18 & 76 & -0.25 & +2.00\\
+15 & +1.24 & --- & 50 & -1.18 & +1.96\\
+16 & +0.94 & --- & 51 & -0.74 & +2.00\\
+17 & +0.61 & --- & 52 & -0.43 & +2.11\\
+23 & -0.78 & --- & 53 & -0.46 & +2.14\\
+25 & -0.57 & --- & 54 & -0.76 & +2.20\\
+26 & -0.91 & --- & 55 & -0.87 & +2.20\\
+27 & -0.38 & --- & 56 & -0.95 & +2.24\\
+28 & -0.55 & --- & 57 & -1.50 & +2.28\\
+29 & -2.13 & --- & 58 & -1.82 & +2.31\\
+30 & -2.68 & --- & 59 & -1.74 & +2.38\\
+31 & -0.43 & +3.11 & 60 & -1.81 & +2.32\\
+32 & -0.93 & +2.53 & 61 & -1.19 & +2.30\\
+33 & -1.04 & +2.00 & 62 & -0.50 & +2.28\\
+34 & +0.11 & +2.49 & 63 & +0.40 & +2.22\\
+35 & +0.89 & +2.54 & 64 & +0.44 & +2.19\\
+36 & -0.07 & +2.47 & 65 & +0.34 & +2.22\\
+37 & -0.69 & +2.29 & 66 & -0.06 & +2.18\\
+38 & -1.56 & +2.40 & 67 & -0.53 & +2.09\\
+39 & -1.38 & +2.63 & 68 & -0.75 & +2.04\\
+40 & -1.81 & +2.48 & 69 & -1.45 & +2.05\\
+41 & -0.83 & +2.47 & 70 & -1.82 & +1.99\\
+42 & -0.67 & +2.48 & 71 & -1.18 & +1.96\\
+43 & -0.06 & +2.51 & 72 & -1.50 & +1.89\\
+44 & +0.05 & +2.39 & 73 & -1.12 & +1.89\\
+45 & +0.10 & +2.23 & 74 & -0.75 & +1.95\\
+46 & +0.46 & +2.24 & 75 & -0.34 & +2.00\\
+47 & +0.21 & +2.30 & 76 & -0.25 & +2.00\\
+48 & +0.12 & +2.18 & 77 & -0.07 & +2.05\\
+49 & -0.02 & +2.12 &  & & \\
 \bottomrule\end{tabular}\caption{Residuals of $\log\Ham(n)$.}\label{tab:residfull}\end{table}

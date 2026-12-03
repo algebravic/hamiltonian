@@ -81,7 +81,7 @@
 \end{frame}
 \note{\textbf{Talk I: timing plan (about 48 min + questions)}
 \begin{itemize}
-  \item Arc: a hard counting problem $\to$ frontier DP $\to$ the cost is governed by pathwidth $\to$ exact optimal orderings $\to$ new values to $n=76$.
+  \item Arc: a hard counting problem $\to$ frontier DP $\to$ the cost is governed by pathwidth $\to$ exact optimal orderings $\to$ new values to $n=77$.
   \item Budget: opening 2 $\mid$ I 4 $\mid$ II 12 $\mid$ III 9 $\mid$ IV 10 $\mid$ V 5 $\mid$ VI 6 minutes.
   \item If short of time: shorten Part~V (it is Talk~II's subject) and the MaxSAT/annealing slides in Part~IV.
   \item Outline slide (2): 30 seconds; just name the six parts.
@@ -132,7 +132,7 @@
 \vspace{0.3cm}
 \textbf{\color{midblue}New Results}
 \begin{itemize}
-  \item $|\mathrm{Ham}(G_n)|$ for $n\le 76$
+  \item $|\mathrm{Ham}(G_n)|$ for $n\le 77$
   \item What comes next
 \end{itemize}
 \end{columns}
@@ -152,7 +152,7 @@
 \begin{itemize}
   \item Main message: $G_n$ is a concrete, sparse graph, and counting its Hamiltonian paths is \#P-complete; brute force ($61!\approx10^{83}$) is hopeless.
   \item Define $G_n$; note it is connected for $n\ge15$, has small degree, and has no Hamiltonian path for $n=18$--$20$.
-  \item Point at the table: the counts grow quickly; the last row ($n=76$, about $2.9\cdot10^{19}$) is the goal of the talk.
+  \item Point at the table: the counts grow quickly; the last row ($n=77$, about $9.9\cdot10^{19}$) is the goal of the talk.
 \end{itemize}}
 
 }
@@ -196,12 +196,13 @@ $n$ & $|\mathrm{Ham}(G_n)|$ \\
 57 & 68{,}092{,}497{,}615 \\
 61 & 3{,}711{,}439{,}128{,}718 \\
 75 & 9{,}231{,}885{,}593{,}047{,}053{,}408 \\
-\rowcolor{dkgreen!15}
 76 & 28{,}772{,}434{,}214{,}332{,}904{,}622 \\
+\rowcolor{dkgreen!15}
+77 & 98{,}510{,}838{,}812{,}245{,}048{,}911 \\
 \bottomrule
 \end{tabular}
 \end{center}
-{\small\color{dkgreen} New values for $n\le 76$ (Part VI)}
+{\small\color{dkgreen} New values for $n\le 77$ (Part VI)}
 \end{columns}
 \end{frame}
 
@@ -801,7 +802,7 @@ deduplicate and aggregate.
 \vspace{0.15cm}
 {\small $n=61$: 97\,min on M3 Pro.
 Without Talk II engineering: killed by OS.\\
-Now, with pruning: 282\,s (M3 Pro laptop).}
+Now (sort--merge, pruning, edge-count ordering): 95\,s on the same laptop.}
 \end{columns}
 \end{frame}
 
@@ -855,15 +856,15 @@ Now, with pruning: 282\,s (M3 Pro laptop).}
 \end{frame}
 \note{\textbf{Part VI, slides 21--24: about 6 min, then questions}
 \begin{itemize}
-  \item Main message: exact values of $|\mathrm{Ham}(G_n)|$ for all $n\le76$.
-  \item Values table (3 min): pw rises at $n=61$ and $n=75$. Be candid about $n=75$: the first value was wrong (a key-slot overlap at the first width-15 frontier) and is withdrawn; the new value is confirmed by two different optimal orderings, and so is $n=76$ (V7 and edge-count orderings).
+  \item Main message: exact values of $|\mathrm{Ham}(G_n)|$ for all $n\le77$.
+  \item Values table (3 min): pw rises at $n=61$, $n=75$ and $n=77$; $n=77$ needed a 17-slot state key. Be candid about $n=75$: the first value was wrong (a key-slot overlap at the first width-15 frontier) and is withdrawn; the new value is confirmed by two different optimal orderings, and so are $n=76$ (V7 and edge-count orderings) and $n=77$ (V2 and edge-count orderings).
   \item Key insight cascade (1--2 min): use it as the conclusion; read the four boxes as the arc of the talk.
   \item Thank-you slide: point to Talk II and the papers.
 \end{itemize}}
 
 }
 
-\begin{frame}{New Values: $|\mathrm{Ham}(G_n)|$ for $n\le 76$}
+\begin{frame}{New Values: $|\mathrm{Ham}(G_n)|$ for $n\le 77$}
 \footnotesize
 \begin{columns}[t]
 \column{0.50\textwidth}
@@ -874,7 +875,6 @@ Now, with pruning: 282\,s (M3 Pro laptop).}
 \toprule
 $n$ & $\pw$ & $|\mathrm{Ham}(G_n)|$ \\
 \midrule
-58 & 12 & 123{,}092{,}214{,}818 \\
 59 & 13 & 332{,}409{,}010{,}079 \\
 60 & 13 & 783{,}175{,}077{,}980 \\
 61 & 14 & 3{,}711{,}439{,}128{,}718 \\
@@ -892,14 +892,15 @@ $n$ & $\pw$ & $|\mathrm{Ham}(G_n)|$ \\
 73 & 14 & 536{,}884{,}024{,}745{,}221{,}467 \\
 74 & 14 & 2{,}176{,}025{,}661{,}130{,}535{,}741 \\
 75 & 15 & 9{,}231{,}885{,}593{,}047{,}053{,}408 \\
+76 & 15 & 28{,}772{,}434{,}214{,}332{,}904{,}622 \\
 \rowcolor{dkgreen!15}
-76 & 15 & \textbf{28{,}772{,}434{,}214{,}332{,}904{,}622} \\
+77 & 16 & \textbf{98{,}510{,}838{,}812{,}245{,}048{,}911} \\
 \bottomrule
 \end{tabular}}
 
 \column{0.46\textwidth}
-\textbf{Width:} $\pw$ rises $13\to14$ at $n=61$ and $14\to15$ at
-$n=75$; the state count is governed by $\pw$, not by $n$.
+\textbf{Width:} $\pw$ rises $13\to14$ at $n=61$, $14\to15$ at
+$n=75$ and $15\to16$ at $n=77$; the state count is governed by $\pw$, not by $n$.
 
 \vspace{0.1cm}
 \textbf{Later gains:} storage engineering (Talk~II), pruning dead
@@ -908,7 +909,7 @@ Kobayashi DAG.
 
 \vspace{0.1cm}
 \begin{block}{Checks}
-{\scriptsize $n=75$, $76$: two different optimal orderings give the same count
+{\scriptsize $n=75$, $76$, $77$: two different optimal orderings give the same count
 (an earlier value, from a run with too few key slots, is withdrawn).
 All values are computed modulo $2^{64}$ with CRT replay when a count wraps.}
 \end{block}
@@ -942,7 +943,7 @@ All values are computed modulo $2^{64}$ with CRT replay when a count wraps.}
 
 \colorbox{dkgreen!15}{\parbox{0.88\textwidth}{\centering\vspace{3pt}
   \textbf{At scale, the record-merging step dominates.}\\[1pt]
-  Engineering plus pruning: $n=76$ in 17\,min on 64 cores; $n=75$ on an 18\,GB laptop.\\[1pt]
+  Engineering plus pruning: $n=77$ in 46\,min on 64 cores; $n=76$ on an 18\,GB laptop.\\[1pt]
   Without it, the computation would exhaust RAM and never complete.
 \vspace{3pt}}}
 }
@@ -961,8 +962,8 @@ All values are computed modulo $2^{64}$ with CRT replay when a count wraps.}
     \begin{tikzpicture}
     \node[fill=midblue,rounded corners,inner sep=10pt,text=white,
           text width=9.5cm,align=center]{
-      \textbf{New results:} \mbox{$|\mathrm{Ham}(G_n)|$ for $n\le 76$}\\[4pt]
-      $|\mathrm{Ham}(G_{76})| = 28{,}772{,}434{,}214{,}332{,}904{,}622$\\[6pt]
+      \textbf{New results:} \mbox{$|\mathrm{Ham}(G_n)|$ for $n\le 77$}\\[4pt]
+      $|\mathrm{Ham}(G_{77})| = 98{,}510{,}838{,}812{,}245{,}048{,}911$\\[6pt]
       \textcolor{lightblue}{Talk II: The record-merging engineering problem —\\
       extendible hashing, radix-sort locality, and storage-hierarchy design}};
     \end{tikzpicture}
