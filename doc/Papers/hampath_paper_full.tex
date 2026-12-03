@@ -1708,6 +1708,14 @@ no longer spilled to SSD once entries were smaller) and $280$\,s flushing.
 Up to $n=59$ the laptop is as fast as the $64$-core machine; for $62\le n\le 71$
 the larger machine is about three times faster, and the ratio grows to $3.7$ at
 $n=74$ and $4.8$ at $n=75$.
+The laptop runs also counted Hamiltonian cycles (option \texttt{--cycles}). At the
+last step, an edge joining the two ends of one chain closes a Hamiltonian cycle when
+every other frontier vertex is already interior; such transitions are counted instead
+of being discarded as premature cycles, so the cycle count costs nothing extra.
+The counts agree with OEIS A071984, which lists them for $32\le n\le 67$ (we
+recomputed $32\le n\le 57$ independently), and extend it to $n=75$; the values for
+$68\le n\le 75$ come from one run each. The $64$-core runs for $n=76$ and $77$ did
+not count cycles.
 
 \begin{table}[H]
 \centering
