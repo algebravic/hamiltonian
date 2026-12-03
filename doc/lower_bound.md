@@ -5139,5 +5139,279 @@ pushforward of Haar measure under squaring. Locally it looks like ∏_p
 (1 + (x/p)), which is singular as a measure. I'd treat that as
 speculative.
 
+Question
+========
+n=77 finished on the linux machine:
+`data/linux_data/new_77_sm_new_pruned-xedge.txt`
 
+Answer
+======
+The first n=77 run finished: **H(77) = 98,510,838,812,245,048,911**. It needs a confirming run before it goes into the b-file.
 
+- **The new code worked as intended.** The ordering search found pw = 16. The DP then switched itself to `key17` ("in-step width 17: using variant key17"), with pruning and the dangling check on. Labels never exceeded 9, which `key17` enforces by aborting, so the bound from §2 of the design note held at full size.
+- **The count needed one CRT step.** H(77) is about 9.9·10¹⁹, above 2⁶⁴. Counts first wrapped at step 75, so the run replayed steps 75–76 modulo the prime 2⁶¹ − 1. The two residues determine the count uniquely because the Bregman bound, 2^120.6, is below the combined modulus 2^125.
+- **It fits the predictions.**
+  - H(77)/H(76) ≈ 3.42; recent ratios have run 2.0–4.2.
+  - Against the constant-C formula the residual is −0.07; it was −0.25 at n=76.
+  - Against the scaling predictor it is +2.05; it was +2.00 at n=76.
+- **It was cheaper than I estimated.**
+
+| | n=76 (width 15) | n=77 (width 16) |
+|---|---|---|
+| peak states | 1.27 G | 3.64 G |
+| total states | 16.4 G | 39.0 G |
+| edges | 45.4 G | 110.9 G |
+| DP time (64 threads) | 1036 s | 2784 s (46 min) |
+| ns per edge per thread | ≈1460 | ≈1610 |
+
+  I had guessed 5–8 G peak states and 1.5–2.5 h; it peaked at 3.64 G and took 46 minutes. One more unit of width cost 2.9× in peak states and 2.4× in edges, well under the ≈5.3× growth of the state bound.
+- **`key17` costs roughly 10% more per edge.** The cost per edge is about 10% above the `key16` runs at n=75–76. The server load differed between the runs, so treat that as approximate.
+
+To confirm the count, run n=77 again with `--kpw-cost v7`. It has to
+be on the Linux machine: a 3.6 G-state peak is about 58 GB per
+table. Once the two counts agree, I'll add H(77) everywhere I added
+H(76): the b-file, both talks, the papers and the r(n) table.
+
+Question
+========
+There's a problem with `--kpw-cost v7` :
+`data/linux_data/new_77_sm_new_pruned-v7.txt`
+
+Answer
+======
+The v7 failure at n=77 was a bug in the V7 cost used to cross-check the ordering, not in the ordering search itself. It's fixed and tested.
+
+**Cause.** `kpw_order(cost="v7")` checks the ordering solver's V7 value against `_dp_cost` in `ham_ordering.py`, and the two disagreed. V7 uses Bell numbers of the frontier width and of its component sizes. `_dp_cost` had a table that stopped at Bell(15) and silently used Bell(15) for anything larger, while kobayashi-pw's V7 has exact values up to Bell(20). At n=77 the frontier reaches width 16, so `_dp_cost` was wrong and the check fired, as it should.
+
+**Effect on earlier results: none.** Every ordering for n ≤ 76 has frontier width ≤ 15, below the point where the table stopped. The edges cost that produced the first H(77) run doesn't use Bell numbers at all.
+
+**Fix**
+- **hamiltonian (this is what the v7 run needs).** `_dp_cost` now uses exact Bell numbers computed on demand (`bell_number()` in `ham_ordering.py`). A new test in `tests/test_kpw.py` checks that they match kobayashi-pw's table. It also runs `kpw_order(cost="v7")` on a random graph with n = 40 and pathwidth 20. Before the fix this reproduced your error (V7 mismatch, 5.7·10¹⁴ vs 2.2·10²⁰); now it passes, and so does all of `test_kpw.py`.
+- **kobayashi-pw (a latent problem, not this one).** Its tables stopped at Bell(20): the `BELL` list in `orders.py`, which the DSL also uses, and `kopt.c`. They now go to Bell(64), in Python as exact integers and in C as logarithms computed at startup.
+  - The kopt, orders, edges-cost and most DSL tests pass in the VM.
+  - I skipped two slow pure-Python DSL cases (eager-25/30), and `test_native.py`, which needs Python 3.11's `tomllib` (the VM has 3.10).
+
+You'll need to commit and push both repos. For the v7 run itself,
+pulling hamiltonian on the server is enough: n=77 has frontier width
+16, within kobayashi-pw's current tables. Then rerun with `--kpw-cost
+v7`.
+
+Question
+========
+The v7 run for n=77 failed:
+`data/linux_data/new_77_sm_new_pruned-v7-failed.txt` I did a df /tmp
+but it was only 88% full.
+
+Answer
+======
+The v7 run died because /tmp ran out of space while spilling. Your `df` afterwards couldn't show it: each spill file is unlinked as soon as it is created, so its space is freed the moment the process dies.
+
+**What happened**
+- Up to step 60 everything fit in RAM: 5.09 G states, 256 runs, 125 GB of runs in memory, nothing spilled.
+- Step 61 is a wide step. Its runs went past the in-memory limit of about 600 GB, so workers started writing runs to /tmp.
+- Three workers then failed to write, and the run aborted. One worker's spill file had already reached 39 GB. With 64 workers, step 61 needed somewhere in the high hundreds of GB to a few TB of spill.
+- So "88% full" means 12% free once the files were gone. That clearly wasn't enough.
+
+**The v7 ordering is also the most expensive of the three.** I recomputed the optimal orderings for G₇₇ and evaluated each one's state-graph edge bound:
+
+| ordering | edge bound | relative | positions differing from the edges ordering |
+|---|---|---|---|
+| edges (the first run) | 5.5·10¹¹ | 1 | — |
+| **v2** | 1.0·10¹² | 1.9× | 77 of 77 |
+| v7 | 1.6·10¹² | 2.9× | 76 of 77 |
+
+The first run did 111 G edges and peaked at 3.6 G states. On these bounds the v7 ordering needs roughly 3× that, which matches it already holding 5.1 G states by step 60. The v2 ordering differs from the edges ordering in every position, so it's just as independent a check. On the bound it's 1.9× the work rather than 2.9×.
+
+**Suggestion:** confirm H(77) with `--kpw-cost v2`, and add `--spill-dir` pointing at the largest local disk on the server, since even v2 may spill at its peak. `df -h` on candidate filesystems before starting would tell us how much headroom there is. If you'd rather keep v7, it needs a spill directory with a few TB free.
+
+**A diagnostic gap.** The FATAL message doesn't say why the write
+failed: no `strerror(errno)`, and no distinction between disk-full and
+other errors. It also doesn't check free space in the spill directory
+before a step. Both are small changes. Shall I write a short design
+note for them?
+
+Question
+========
+Write a short design note for them.
+
+Answer
+======
+I've written the design note as `doc/spill_space_design.md`; nothing is implemented yet. It proposes:
+
+1. **Say why a spill write failed.** The FATAL message would give:
+   - the system's error text (e.g. "No space left on device"), or "no progress (disk full?)" when the write simply stops without an error;
+   - the step, and how much has been spilled by this worker and by all workers together;
+   - the free space in the spill directory at that moment;
+   - a reminder that spill files are unlinked as they're created, so `df` afterwards shows the space as free, and a pointer to `--spill-dir`.
+
+   One thread prints the full message and the others abort quietly, instead of three truncated lines. The same applies when the spill file can't be created at all.
+
+2. **Check free space before each step's sweep.** The code already predicts each step's output, and knows how much the runs may keep in RAM. From those, the predicted spill is roughly (predicted output, reduced by the previous step's deduplication ratio, × 16 bytes) minus the RAM allowed for runs. It's compared with the free space in the spill directory:
+   - predicted ≤ 0.8 × free: proceed;
+   - up to 1.5 × free: proceed with a warning, since the estimate can run high;
+   - above 1.5 × free: stop before the sweep.
+
+   For your v7 run, that would have stopped at the start of step 61 instead of during its sweep. `--spill-check {stop,warn,off}` controls this, as a CLI flag and config key (no environment variable). The per-step `[inst] runs:` line also gains the predicted spill and the free space, and the run header prints the spill directory and its free space once.
+
+3. **Tests:**
+   - a test-only setting that makes spill writes fail with "disk full" after a set number of bytes, run in a subprocess, to check the message;
+   - a test-only fake free-space value, to check the stop/warn decision;
+   - `test_sm_merge.py`, which already forces spills, should pass unchanged.
+
+What the check can't catch is other jobs filling the disk during a
+step. The CRT snapshot, which writes to the same directory, is added
+to the prediction at the steps where one is taken. I left out choosing
+the spill directory automatically, since it could put hundreds of GB
+on a disk you didn't intend.
+
+Question
+========
+In trying to track down the timing differences between the M3 and the
+M3Pro, the memory transfer speed is certainly important. Is it
+possible to write a program (perhaps a modification to cacheprobe)
+that will determine the speed of transfer between the various cache
+levels?
+
+Answer
+======
+Yes, cacheprobe can be extended to do this. It measures cache sizes and latencies but not bandwidth: how many bytes per second each level delivers, to one core and to several at once. I've written the design note as `doc/bandwidth_probe_design.md`; nothing is implemented yet.
+
+- **What it measures.** For each access pattern, thread count T and per-thread working-set size W (4 KiB up to DRAM sizes), it reports total GB/s.
+  - Each thread has its own buffer. That separates per-core limits (L1) from limits shared between cores (the cluster L2 on Apple, the SLC or L3, DRAM).
+  - On the Macs, T steps through powers of 2 and hits the P-core count exactly, so you can see what happens when threads spill onto E-cores. On Linux, threads are pinned to distinct physical cores first.
+  - From the curves it extracts one bandwidth per cache level, at 1 thread, at all P-cores (or all physical cores) and at the best thread count.
+- **Access patterns:**
+  - generic ones as in STREAM (read, write, copy, read-modify-write), plus `memcpy` measured separately;
+  - two that mimic the DP: the radix scatter of 16-byte entries into 256 buckets, and a merge reading K streams in turn (K = 16 to 1024).
+- **Pitfalls the design handles:**
+  - Stores usually read the line before writing it. Write and copy rates at DRAM sizes therefore understate the real bus traffic, by up to 2× for writes. The output says so, and non-allocating store variants are measured alongside for comparison.
+  - The compiler could vectorise differently on each machine or replace the loops with library calls. The loops use portable vector types and are compiled with `-fno-builtin`.
+  - Buffers are warmed up first, so page faults and macOS memory compression aren't measured.
+  - Each point is measured 5 times, and both best and median are reported.
+- **Integration.** It's a new `cacheprobe --bandwidth` mode, so existing runs and `tune_params.py` are unchanged. The results go in a separate YAML per host, not into `machine.yaml`. A plotting script overlays two machines.
+- **What it should settle for the M3 vs the M3 Pro:**
+  - the thread count at which DRAM bandwidth saturates, which would explain your 39 s at both 4 and 8 threads;
+  - whether a shared cache level, rather than DRAM, is the bottleneck;
+  - what the E-cores cost;
+  - whether the radix scatter is limited by bandwidth or by the number of streams the hardware can track.
+
+  With the per-level bandwidths, each DP phase's bytes moved can be turned into a minimum time for that phase on each machine.
+
+Rough cost: a few hundred lines of C added to cacheprobe, plus the
+plotting script. A full probe should take a minute or two per
+machine. Shall I implement it?
+
+Question
+========
+Yes, implement it. Also write a short design note which will help me to understand the method.
+
+Answer
+======
+Now the bandwidth code itself.
+
+The bandwidth probe is implemented as a new `--bandwidth` mode of cacheprobe. You run it with `tune_params.py --bandwidth`, which writes `bandwidth_<host>.yaml`. I've only smoke-tested it on Linux VMs (GCC, ARM and x86). It hasn't been compiled with Apple's clang or run on either Mac, so the first M3 run may need a small fix.
+
+**What it does**
+- **Measurements.** For each access pattern, thread count T and working-set size W per thread (4 KiB up to hundreds of MB), T threads loop over private buffers. It records the total GB/s, best and median of 5 runs.
+- **Access patterns:**
+  - read, write, write with non-temporal stores (clang only), copy, `memcpy`, and in-place read-modify-write;
+  - two that mimic the DP: the 256-bucket radix scatter of 16-byte entries, and a 256-stream round-robin read like the merge.
+- **Output.** Full curves, plus one plateau per cache level for each thread count, with the core counts (P/E on Apple) and the cache sizes it used.
+- **Plotting.** `python -m hamiltonian.claude.bandwidth_plot bandwidth_m3.yaml bandwidth_m3pro.yaml -o bw.pdf` draws one page per access pattern. The two machines get different line styles, and it prints the plateaus side by side.
+- **Run it on an idle machine.** Other load shows up directly in the numbers.
+
+**Usage**
+```
+python hamiltonian/claude/tune_params.py --bandwidth            # full: minutes
+python hamiltonian/claude/tune_params.py --bandwidth --quick    # ~30 s
+```
+
+**Changes to the existing code:** two flags (`--bandwidth` in cacheprobe and in `tune_params.py`), and `-lm` on the geometry probe's compile line, which it now needs. Normal cacheprobe and `tune_params.py` runs are otherwise unchanged.
+
+**Something I found while testing:** a portable 32-byte vector type compiles badly with GCC on ARM. The compiler routes it through memory, and the read loop ran 3× slower; it would have measured the compiler, not the memory. The kernels now use the native width, 16 bytes on ARM or 32 bytes with AVX2. With that fixed, the smoke tests gave plausible shapes. The VM numbers are not meaningful hardware results.
+
+**Docs:**
+- `doc/bandwidth_probe_method.md` (new) explains the method and how to read the output.
+- `doc/bandwidth_probe_design.md` is now marked implemented, with the changes from the proposal listed.
+
+Two caveats from the method note:
+- Write and copy rates count the bytes the loop asks for. Stores usually read a line before writing it, so real DRAM traffic can be up to twice that.
+- macOS doesn't report the SLC size, so on the Macs the curves are
+  more reliable than the plateau assignments between L2 and DRAM.
+
+Question
+========
+In `doc/talk/square_sum_talk.tex` the pdf wasn't up to date. I tried
+to run latex, but first it wanted to input `../figs/gluing.tex` I
+changed it to `./figs/gluing.tex`because the `figs` directory is a
+subdirectory, but then there's no file `gluing.tex`. Can you restore
+that file to the `figs` directory.
+
+Answer
+======
+I've restored `gluing.tex` to `doc/talk/figs`, copied from `doc/Papers/figs/gluing.tex`. That's the paper's copy, which has been in git since the "Relevant files in doc" commit, and git shows no other version of it in either `figs` directory. It's a self-contained TikZ figure with no inputs of its own, so the `./figs/gluing.tex` path you set works as is.
+
+The talk now compiles with no errors or undefined references. I put the rebuilt `square_sum_talk.pdf` in `doc/talk`. There is one small overfull box in the log, which I didn't track down.
+
+The figure now exists in two places, `doc/Papers/figs` and
+`doc/talk/figs`. A future edit to one won't reach the other; if you'd
+rather have a single source, the talk could input
+`../Papers/figs/gluing.tex` instead.
+  
+Question
+========
+It probably makes sense to put everything in the Talks directory. I'll
+move things there, and consolidate figs.
+
+Answer
+======
+I've moved things. I also changed talk_notes.md to
+square_sum_talk_notes.md. I'd also like similar speaker notes for
+talk1 and talk2. Perhaps instead of talk1.tex and talk2.tex they
+should be given more informative names such as counting_hamiltonian
+for talk1 and engineering_hamiltonian for talk2. In addition it would
+be useful to have a Makefile which will build them, and also have a
+`make tempclean` option to clean up the intermediary files (except for
+the output pdf).
+
+Question
+========
+I've moved things. I also changed talk_notes.md to
+square_sum_talk_notes.md. I'd also like similar speaker notes for
+talk1 and talk2. Perhaps instead of talk1.tex and talk2.tex they
+should be given more informative names such as counting_hamiltonian
+for talk1 and engineering_hamiltonian for talk2. In addition it would
+be useful to have a Makefile which will build them, and also have a
+`make tempclean` option to clean up the intermediary files (except for
+the output pdf).
+
+Answer
+======
+Now the notes files.
+
+Everything you asked for is done and builds; I checked it with `make` here.
+
+**Renamed** (with plain `mv`)
+- `talk1.tex` is now `counting_hamiltonian.tex`, and `talk2.tex` is now `engineering_hamiltonian.tex`.
+- I couldn't use `git mv`, because git can't remove its own lock files under my folder permissions. Run `git add doc/Talks` and `git rm --cached doc/Talks/talk1.tex doc/Talks/talk2.tex`, or commit with `git add -A doc/Talks`.
+- The old talk1/talk2 PDFs and intermediate files are in `doc/Talks/_to_delete/`, for you to delete.
+
+**`doc/Talks/Makefile`**
+- `make` builds every talk's slides plus the speaker-notes PDFs.
+- `make slides` and `make notes` do one half. `make counting_hamiltonian.pdf` or `make counting_hamiltonian_notes.pdf` builds a single file.
+- `make tempclean` removes the intermediate files (.aux, .log, .nav, .out, .snm, .toc, .vrb, .bbl, .blg, .fls, .fdb_latexmk, .synctex.gz) and keeps the PDFs. `make clean` also removes the PDFs.
+- Each file gets two pdflatex runs. On an error, make prints the end of the log and stops.
+- A talk is rebuilt when its `.tex` or anything in `figs/` changes.
+- `make tempclean` is the one target I couldn't test, since I can't delete files here.
+
+**Speaker notes**
+- `counting_hamiltonian_notes.md` and `engineering_hamiltonian_notes.md` follow the format of `square_sum_talk_notes.md`. Each has a table per part (slides, minutes, the point to land) and a few audience notes.
+- They come from the `\note{}` blocks already in the slides, so they match the notes PDFs.
+- I checked every slide range against the compiled PDFs (24 and 32 slides); they're correct. The time budgets add up to 48 minutes for each talk.
+
+**Paths fixed after your move**
+- `hamiltonian/bounds/talk_figures.py` was still writing to `doc/talk/figs`. It now writes to `doc/Talks/figs`.
+- `square_sum_bounds.tex` had `\input{../figs/gluing.tex}`. It's now `./figs/gluing.tex`, consistent with the long version and with `doc/Papers/figs`.
+- `square_sum_talk_notes.md` now mentions `make`.
+
+`doc/talk` is now an empty directory, which you can delete.
