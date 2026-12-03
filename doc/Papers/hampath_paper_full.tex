@@ -210,6 +210,13 @@ He also gave exact counts of the possible border structures, computed the
 counters modulo several small prime powers with reconstruction by the Chinese
 remainder theorem, found that memory rather than time was the binding
 constraint, and noted that the method adapts to Hamiltonian paths.
+Minato's group developed the same idea as \emph{frontier-based search}, first
+for paths and then as a framework for subgraphs under degree, connectivity
+and cycle constraints \cite{KawaharaFBS17}, which underlies
+\texttt{graphillion}. A version specialised to square grids counted the
+corner-to-corner self-avoiding paths of the $(n+1)\times(n+1)$ grid graph up to
+$n=25$, by nine runs modulo coprime $64$-bit moduli combined by the Chinese
+remainder theorem \cite{IwashitaGrid13}.
 His graphs (square, king's, triangular and three-dimensional grids) have
 natural orderings, and he used fixed lexicographic-type orders rather than an
 algorithm for an optimal one.
@@ -1428,9 +1435,11 @@ Sorting, bucketing, splitting and searching now all use $h$.
 \begin{itemize}[nosep]
   \item \emph{Counts.} Reducing the count in an entry from $128$ to $64$ bits
         reduced entries from $24$ to $16$ bytes. Every addition of two counts
-        tests for unsigned wraparound and sets a global flag, and the driver
-        raises an error if the flag is set. The final total is accumulated in
-        $128$ bits.
+        tests for unsigned wraparound and sets a global flag. The driver then
+        replays the steps from the last snapshot before the first wrap modulo
+        primes below $2^{62}$, as many as the Bregman bound on the count
+        requires, and reconstructs the count by the Chinese remainder theorem.
+        The final total is accumulated in $128$ bits.
   \item \emph{Backing store.} An earlier version marked pages of spilled
         runs with \texttt{MADV\_FREE}. Under memory pressure the kernel
         reclaimed them and later reads returned zeros; a zero key sorts below
