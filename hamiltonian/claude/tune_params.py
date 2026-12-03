@@ -35,6 +35,10 @@ ap.add_argument('--no-probe',   action='store_true',
 ap.add_argument('--probe-only', action='store_true',
                 help='only run cacheprobe and merge its keys into the existing '
                      'machine.yaml next to --output (or ./machine.yaml)')
+ap.add_argument('--bandwidth', action='store_true',
+                help='only run "cacheprobe --bandwidth" (transfer rates per cache level, '
+                     'doc/bandwidth_probe_method.md) and write bandwidth_<host>.yaml next '
+                     'to --output (or in the current directory); machine.yaml is not changed')
 ARGS = ap.parse_args()
 QUICK = ARGS.quick
 
@@ -64,7 +68,7 @@ def run_cacheprobe(quick=False):
         return {}
     exe = pathlib.Path(tempfile.mkdtemp()) / "cacheprobe"
     cc = "gcc-15" if subprocess.run(["which", "gcc-15"], capture_output=True).returncode == 0 else "cc"
-    r = subprocess.run([cc, "-O2", "-pthread", "-o", str(exe), str(src)],
+    r = subprocess.run([cc, "-O2", "-pthread", "-o", str(exe), str(src), "-lm"],
                        capture_output=True, text=True)
     if r.returncode:
         print("  cacheprobe: compile failed:\n" + r.stderr); return {}
@@ -106,6 +110,39 @@ def run_cacheprobe(quick=False):
     print(f"    coherence granularity: {out['_coherence_bytes']} B; "
           f"page {out['_page_bytes']} B; DC ZVA {out['_dczva_bytes']}")
     return out
+
+def run_bandwidth(quick=False):
+    """Compile src/C/cacheprobe.c and run its --bandwidth mode; write the YAML
+    to bandwidth_<host>.yaml and return its path."""
+    import pathlib, socket
+    src = pathlib.Path(__file__).resolve().parents[2] / "src" / "C" / "cacheprobe.c"
+    exe = pathlib.Path(tempfile.mkdtemp()) / "cacheprobe"
+    cc = "gcc-15" if subprocess.run(["which", "gcc-15"], capture_output=True).returncode == 0 else "cc"
+    # -fno-builtin: the copy/write loops must not become memcpy/memset calls.
+    # -march=native on x86 enables AVX2 (32-byte vectors); AArch64 uses NEON.
+    flags = ["-O2", "-fno-builtin", "-pthread"]
+    if platform.machine().lower() in ("x86_64", "amd64"):
+        flags.append("-march=native")
+    r = subprocess.run([cc] + flags + ["-o", str(exe), str(src), "-lm"],
+                       capture_output=True, text=True)
+    if r.returncode:
+        sys.exit("cacheprobe: compile failed:\n" + r.stderr)
+    print("Running cacheprobe --bandwidth" + (" --quick" if quick else "") +
+          " (a few minutes; progress on stderr) ...", flush=True)
+    r = subprocess.run([str(exe), "--bandwidth"] + (["--quick"] if quick else []),
+                       stdout=subprocess.PIPE, text=True)
+    if r.returncode:
+        sys.exit("cacheprobe --bandwidth failed")
+    host = socket.gethostname().split(".")[0]
+    out = (pathlib.Path(ARGS.output).parent if ARGS.output else pathlib.Path.cwd()) / f"bandwidth_{host}.yaml"
+    out.write_text(f"# cacheprobe --bandwidth on {host}, {time.strftime('%Y-%m-%d %H:%M')}, "
+                   f"cc={cc} {' '.join(flags)}\n" + r.stdout)
+    print(f"Wrote {out}")
+    return out
+
+if ARGS.bandwidth:
+    run_bandwidth(QUICK)
+    sys.exit(0)
 
 if ARGS.probe_only:
     import pathlib, yaml as _yaml

@@ -27,13 +27,20 @@
  *   dtlb       Chase one line per page over k pages; knees give TLB reach.
  *   dczva      AArch64 only: DC ZVA block size from DCZID_EL0.
  *
- * Usage: cacheprobe [--quick] [--skip-l2]
- * Build: cc -O2 -pthread -o cacheprobe cacheprobe.c
+ * --bandwidth (instead of the measurements above): transfer rates.  For
+ *   each kernel (read, write, write_nt, copy, memcpy, rmw, scatter256,
+ *   kmerge), thread count T and per-thread working set W, T threads run the
+ *   kernel over private buffers; reports aggregate GB/s curves and one
+ *   plateau per cache level (doc/bandwidth_probe_method.md).
+ *
+ * Usage: cacheprobe [--quick] [--skip-l2] | cacheprobe --bandwidth [--quick]
+ * Build: cc -O2 -fno-builtin -pthread -o cacheprobe cacheprobe.c -lm
  * Caveat: in a VM the coherence and L2 experiments can fail; they then
  *         print null rather than a guess.
  */
 #define _GNU_SOURCE
 #include <stdint.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -487,12 +494,396 @@ static void print_knees(const char *name, int n, const long xs[], const double y
     printf("]\n");
 }
 
+
+/* ══════════════════════════════════════════════════════════════════════
+   Bandwidth mode (--bandwidth; doc/bandwidth_probe_design.md,
+   doc/bandwidth_probe_method.md)
+
+   For each kernel, thread count T and per-thread working set W, every
+   thread runs the kernel over its own private buffer(s) of W bytes.  The
+   threads start together at a spin barrier; the time is from the release
+   to the last thread finishing.  Reported: aggregate GB/s = bytes the
+   kernel asks for (reads + writes, all threads) / time.  Hidden traffic
+   (write-allocate reads, prefetch overshoot) is not counted.
+   ══════════════════════════════════════════════════════════════════════ */
+#include <stdatomic.h>
+
+/* Native SIMD width: 32 B with AVX2 (build with -march=native on x86),
+   16 B otherwise (NEON, SSE2).  A generic vector wider than the hardware is
+   lowered through the stack by GCC on AArch64 and runs 3x slower. */
+#if defined(__AVX2__)
+#  define BW_VB 32
+#else
+#  define BW_VB 16
+#endif
+typedef uint64_t bwv __attribute__((vector_size(BW_VB)));
+
+enum { K_READ, K_WRITE, K_WRITE_NT, K_COPY, K_MEMCPY, K_RMW, K_SCATTER, K_KMERGE, NKERN };
+static const char *KNAME[NKERN] = {"read", "write", "write_nt", "copy", "memcpy", "rmw",
+                                   "scatter256", "kmerge"};
+/* bytes the kernel asks for, per byte of working set per pass */
+static const double KBYTES[NKERN] = {1, 1, 1, 2, 2, 2, 2, 1};
+static int KMERGE_K = 256;              /* streams for kmerge (set per run) */
+static const int SC_BUF = 32;            /* entries per scatter write buffer (cf. SM_RBUF_SIZE) */
+
+#if defined(__has_builtin)
+#  if __has_builtin(__builtin_nontemporal_store)
+#    define HAVE_NT 1
+#  endif
+#endif
+#ifndef HAVE_NT
+#  define HAVE_NT 0
+#endif
+
+static volatile uint64_t bw_sink;
+
+/* All kernels touch W bytes of src (and/or dst); W is a multiple of 4096. */
+static uint64_t k_read(const bwv *p, size_t nv) {
+    bwv a0 = {0}, a1 = {0}, a2 = {0}, a3 = {0}, a4 = {0}, a5 = {0}, a6 = {0}, a7 = {0};
+    for (size_t i = 0; i < nv; i += 8) {
+        a0 += p[i]; a1 += p[i + 1]; a2 += p[i + 2]; a3 += p[i + 3];
+        a4 += p[i + 4]; a5 += p[i + 5]; a6 += p[i + 6]; a7 += p[i + 7];
+    }
+    bwv s = a0 + a1 + a2 + a3 + a4 + a5 + a6 + a7;
+    uint64_t r = 0;
+    for (int k = 0; k < BW_VB / 8; k++) r ^= s[k];
+    return r;
+}
+static void k_write(bwv *p, size_t nv, uint64_t c) {
+    bwv v = {0}; for (int k = 0; k < BW_VB / 8; k++) v[k] = c + (uint64_t)k;
+    for (size_t i = 0; i < nv; i += 4) { p[i] = v; p[i + 1] = v; p[i + 2] = v; p[i + 3] = v; }
+}
+static void k_write_nt(bwv *p, size_t nv, uint64_t c) {
+#if HAVE_NT
+    bwv v = {0}; for (int k = 0; k < BW_VB / 8; k++) v[k] = c + (uint64_t)k;
+    for (size_t i = 0; i < nv; i++) __builtin_nontemporal_store(v, &p[i]);
+#else
+    (void)p; (void)nv; (void)c;
+#endif
+}
+static void k_copy(bwv *d, const bwv *s, size_t nv) {
+    for (size_t i = 0; i < nv; i += 4) { d[i] = s[i]; d[i + 1] = s[i + 1]; d[i + 2] = s[i + 2]; d[i + 3] = s[i + 3]; }
+}
+static void k_rmw(bwv *p, size_t nv, uint64_t c) {
+    bwv v = {0}; for (int k = 0; k < BW_VB / 8; k++) v[k] = c;
+    for (size_t i = 0; i < nv; i += 4) { p[i] ^= v; p[i + 1] ^= v; p[i + 2] ^= v; p[i + 3] ^= v; }
+}
+typedef struct { uint64_t k, v; } BwEnt;                 /* 16 B, as SMEntry */
+/* Radix scatter of n entries by their top 8 key bits through 256 write
+   buffers of SC_BUF entries into 256 output regions (as rbuf_pass). */
+static void k_scatter(const BwEnt *in, size_t n, BwEnt *out, size_t region,
+                      BwEnt *bufs, size_t *cnt, size_t *pos) {
+    for (int b = 0; b < 256; b++) { cnt[b] = 0; pos[b] = (size_t)b * region; }
+    for (size_t i = 0; i < n; i++) {
+        int b = (int)(in[i].k >> 56);
+        bufs[(size_t)b * SC_BUF + cnt[b]] = in[i];
+        if (++cnt[b] == (size_t)SC_BUF) {
+            memcpy(out + pos[b], bufs + (size_t)b * SC_BUF, SC_BUF * sizeof(BwEnt));
+            pos[b] += SC_BUF; cnt[b] = 0;
+            if (pos[b] + SC_BUF > (size_t)(b + 1) * region) pos[b] = (size_t)b * region;
+        }
+    }
+    for (int b = 0; b < 256; b++)
+        if (cnt[b]) memcpy(out + pos[b], bufs + (size_t)b * SC_BUF, cnt[b] * sizeof(BwEnt));
+}
+/* K sequential streams of n/K entries each, read round-robin one entry at a time. */
+static uint64_t k_kmerge(const BwEnt *in, size_t n, int K) {
+    size_t len = n / (size_t)K; uint64_t s = 0;
+    for (size_t r = 0; r < len; r++)
+        for (int j = 0; j < K; j++) { const BwEnt *e = &in[(size_t)j * len + r]; s += e->k ^ e->v; }
+    return s;
+}
+
+/* ── thread harness ─────────────────────────────────────────────────
+   For each thread count T, exactly T threads exist: the main thread is
+   thread 0, T-1 workers are created.  No idle thread spins while others
+   are being measured.                                                    */
+typedef struct {
+    int id, cpu;
+    char *a, *b;                    /* private buffers: a = max_w, b = 2 max_w bytes */
+    BwEnt *bufs; size_t cnt[256], pos[256];
+    uint64_t acc;
+} BwThr;
+
+static struct {
+    int kern; size_t w; long passes;
+    atomic_int ready, done, quit, go;
+} bw_ctl;
+static size_t bw_max_w;
+
+static void bw_run_kernel(BwThr *t, int kern, size_t w, long passes) {
+    size_t nv = w / sizeof(bwv), ne = w / sizeof(BwEnt);
+    for (long p = 0; p < passes; p++) {
+        switch (kern) {
+        case K_READ:     t->acc += k_read((const bwv *)t->a, nv); break;
+        case K_WRITE:    k_write((bwv *)t->a, nv, (uint64_t)p); break;
+        case K_WRITE_NT: k_write_nt((bwv *)t->a, nv, (uint64_t)p); break;
+        case K_COPY:     k_copy((bwv *)t->b, (const bwv *)t->a, nv); break;
+        case K_MEMCPY:   memcpy(t->b, t->a, w); break;
+        case K_RMW:      k_rmw((bwv *)t->a, nv, (uint64_t)p | 1); break;
+        case K_SCATTER:  k_scatter((const BwEnt *)t->a, ne, (BwEnt *)t->b,
+                                   2 * ne / 256, t->bufs, t->cnt, t->pos); break;
+        case K_KMERGE:   t->acc += k_kmerge((const BwEnt *)t->a, ne, KMERGE_K); break;
+        }
+    }
+}
+
+static void bw_init_thr(BwThr *t) {
+    t->a = mmap(NULL, bw_max_w, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    t->b = mmap(NULL, 2 * bw_max_w, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (t->a == MAP_FAILED || t->b == MAP_FAILED) { perror("mmap"); exit(1); }
+    t->bufs = aligned_alloc(64, 256 * (size_t)SC_BUF * sizeof(BwEnt));
+    memset(t->b, 2, 2 * bw_max_w);         /* first touch by the owner (NUMA-local) */
+    uint64_t x = 0x9e3779b97f4a7c15ULL ^ (uint64_t)(t->id + 1) * 0xbf58476d1ce4e5b9ULL;
+    BwEnt *e = (BwEnt *)t->a;               /* random keys for scatter / kmerge */
+    for (size_t i = 0; i < bw_max_w / sizeof(BwEnt); i++) {
+        x ^= x << 13; x ^= x >> 7; x ^= x << 17; e[i].k = x; e[i].v = i;
+    }
+}
+static void bw_free_thr(BwThr *t) {
+    munmap(t->a, bw_max_w); munmap(t->b, 2 * bw_max_w); free(t->bufs);
+}
+
+static void *bw_worker(void *arg) {
+    BwThr *t = (BwThr *)arg;
+    pin_to(t->cpu);
+    bw_init_thr(t);
+    int seen = 0;
+    for (;;) {
+        atomic_fetch_add(&bw_ctl.ready, 1);
+        while (atomic_load(&bw_ctl.go) == seen && !atomic_load(&bw_ctl.quit)) ;
+        if (atomic_load(&bw_ctl.quit)) break;
+        seen = atomic_load(&bw_ctl.go);
+        bw_run_kernel(t, bw_ctl.kern, bw_ctl.w, bw_ctl.passes);
+        atomic_fetch_add(&bw_ctl.done, 1);
+    }
+    bw_sink ^= t->acc;
+    bw_free_thr(t);
+    return NULL;
+}
+
+/* One timed run of all T threads (thr[0] is the calling thread): the time
+   from the release of the barrier to the last thread finishing.          */
+static double bw_once(BwThr *thr, int T, int kern, size_t w, long passes) {
+    while (atomic_load(&bw_ctl.ready) < T - 1) ;
+    bw_ctl.kern = kern; bw_ctl.w = w; bw_ctl.passes = passes;
+    atomic_store(&bw_ctl.ready, 0);
+    atomic_store(&bw_ctl.done, 0);
+    double t0 = now_ns();
+    atomic_fetch_add(&bw_ctl.go, 1);
+    bw_run_kernel(&thr[0], kern, w, passes);
+    while (atomic_load(&bw_ctl.done) < T - 1) ;
+    return now_ns() - t0;
+}
+
+/* CPU order: Linux, one logical CPU per physical core first, then siblings. */
+static int bw_cpus[4096], bw_ncpus;
+static long bw_physical = 0;
+static void bw_cpu_order(void) {
+    bw_ncpus = 0;
+#ifdef __linux__
+    int used[4096] = {0}; long nl = ncpu_logical < 4096 ? ncpu_logical : 4096;
+    for (int pass = 0; pass < 2; pass++)
+        for (int c = 0; c < nl; c++) {
+            if (used[c]) continue;
+            char path[256];
+            snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/topology/thread_siblings_list", c);
+            FILE *f = fopen(path, "r");
+            int first = c;
+            if (f) { char buf[256]; if (fgets(buf, sizeof buf, f)) first = atoi(buf); fclose(f); }
+            if (pass == 0 && first != c) continue;
+            used[c] = 1; bw_cpus[bw_ncpus++] = c;
+            if (pass == 0) bw_physical++;
+        }
+#else
+    for (int c = 0; c < ncpu_logical && c < 4096; c++) bw_cpus[bw_ncpus++] = c;
+#endif
+}
+
+typedef struct { size_t w; double best, med; } BwPt;
+
+static int dcmp(const void *a, const void *b) {
+    double x = *(const double *)a, y = *(const double *)b; return (x > y) - (x < y);
+}
+
+/* Measure one (kernel, T) curve over sizes ws[0..nw); returns points kept. */
+static int bw_curve(BwThr *thr, int T, int kern, const size_t *ws, int nw, BwPt *out) {
+    int reps = QUICK ? 3 : 5, np = 0;
+    double target = QUICK ? 10e6 : 20e6;           /* ns per measurement */
+    for (int i = 0; i < nw; i++) {
+        size_t w = ws[i];
+        if (kern == K_KMERGE && w / sizeof(BwEnt) < (size_t)KMERGE_K * 4) continue;
+        if (kern == K_SCATTER && w < (size_t)256 * SC_BUF * sizeof(BwEnt)) continue;
+        bw_once(thr, T, kern, w, 1);                        /* warm-up */
+        double t1 = bw_once(thr, T, kern, w, 1);
+        long passes = t1 > 0 ? (long)(target / t1) + 1 : 1;
+        if (passes < 1) passes = 1;
+        double r[9];
+        for (int k = 0; k < reps; k++) {
+            double t = bw_once(thr, T, kern, w, passes);
+            r[k] = KBYTES[kern] * (double)w * passes * T / t;   /* bytes/ns = GB/s */
+        }
+        qsort(r, reps, sizeof r[0], dcmp);
+        out[np++] = (BwPt){ w, r[reps - 1], r[reps / 2] };
+    }
+    return np;
+}
+
+static void bandwidth_mode(void) {
+    bw_cpu_order();
+    long nP = -1, nE = -1;
+#ifdef __APPLE__
+    nP = sysctl_long("hw.perflevel0.physicalcpu");
+    nE = sysctl_long("hw.perflevel1.physicalcpu");
+#endif
+    long ram = ram_bytes();
+    long l1 = os_l[1].size > 0 ? os_l[1].size : 32768;
+    long l2 = os_l[2].size > 0 ? os_l[2].size : (1L << 20);
+    long l3 = os_l[3].size > 0 ? os_l[3].size : 0;
+    long l2sh = os_l[2].shared_by > 0 ? os_l[2].shared_by : 1;
+    long l3sh = os_l[3].shared_by > 0 ? os_l[3].shared_by : ncpu_logical;
+    /* DRAM: the total footprint is >= 4x all last-level cache in the machine
+       (and >= 256 MiB, for machines whose LLC the OS does not report). */
+    long l3inst = l3 > 0 ? (ncpu_logical + l3sh - 1) / l3sh : 0;
+    size_t dram_tot = (size_t)(4 * l3 * l3inst);
+    if (dram_tot < ((size_t)256 << 20)) dram_tot = (size_t)256 << 20;
+
+    /* thread counts */
+    int Ts[32], nT = 0, maxT = (int)ncpu_logical;
+    int key = (int)(nP > 0 ? nP : (bw_physical > 0 ? bw_physical : ncpu_logical));
+    if (QUICK) { Ts[nT++] = 1; if (key > 1) Ts[nT++] = key; if (maxT > key) Ts[nT++] = maxT; }
+    else {
+        for (int t = 1; t < maxT; t *= 2) Ts[nT++] = t;
+        Ts[nT++] = maxT;
+        int have = 0; for (int i = 0; i < nT; i++) if (Ts[i] == key) have = 1;
+        if (!have) Ts[nT++] = key;
+        for (int i = 1; i < nT; i++)
+            for (int j = i; j > 0 && Ts[j] < Ts[j - 1]; j--) { int x = Ts[j]; Ts[j] = Ts[j - 1]; Ts[j - 1] = x; }
+    }
+
+    /* per-thread size cap: all buffers of all threads within ram/4 (a, 2x b) */
+    size_t cap = (size_t)1 << 30;
+    size_t lim = (size_t)ram / 4 / 3;              /* T = 1: a + 2x b within ram/4 */
+    if (lim < cap) cap = lim;
+    size_t lo = 4096;
+    cap &= ~(size_t)4095;
+    size_t ws_all[96]; int nwa = 0;
+    int per_oct = QUICK ? 1 : 2;
+    for (int e = 12; ; e++) {
+        int stop = 0;
+        for (int j = 0; j < per_oct; j++) {
+            double s = ldexp(1.0, e) * pow(2.0, (double)j / per_oct);
+            size_t w = ((size_t)s + 4095) & ~(size_t)4095;
+            if (w > cap) { stop = 1; break; }
+            if (w >= lo && (nwa == 0 || w > ws_all[nwa - 1])) ws_all[nwa++] = w;
+        }
+        if (stop) break;
+    }
+
+    printf("  bandwidth:\n");
+    printf("    units: GB/s, aggregate over threads, bytes requested (reads + writes)\n");
+    printf("    cores: {logical: %ld, physical: %ld, p_cores: %ld, e_cores: %ld}\n",
+           ncpu_logical, bw_physical > 0 ? bw_physical : -1L, nP, nE);
+    printf("    levels_bytes: {L1d: %ld, L2: %ld, L2_shared_by: %ld, L3: %ld, L3_shared_by: %ld, "
+           "dram_total_from: %zu}\n", l1, l2, l2sh, l3, l3 > 0 ? l3sh : -1L, dram_tot);
+    printf("    per_thread_max_bytes: %zu\n", ws_all[nwa - 1]);
+    printf("    nontemporal_store: %s\n    vector_bytes: %d\n", HAVE_NT ? "true" : "false", BW_VB);
+    printf("    kmerge_streams: %d\n    scatter_buffer_entries: %d\n", KMERGE_K, SC_BUF);
+    printf("    notes: [\"write, copy, memcpy, scatter: a store to a line not in cache usually "
+           "reads it first; that read is not counted\", \"threads beyond the P-core count may "
+           "run on E-cores (macOS has no pinning)\"]\n");
+    printf("    thread_counts: [");
+    for (int i = 0; i < nT; i++) printf("%s%d", i ? ", " : "", Ts[i]);
+    printf("]\n");
+    fflush(stdout);
+
+    int kerns[NKERN], nk = 0;
+    if (QUICK) { kerns[nk++] = K_READ; kerns[nk++] = K_WRITE; kerns[nk++] = K_COPY; kerns[nk++] = K_SCATTER; }
+    else for (int k = 0; k < NKERN; k++) if (k != K_WRITE_NT || HAVE_NT) kerns[nk++] = k;
+
+    static BwPt pts[NKERN][32][96]; static int npts[NKERN][32];
+    for (int ti = 0; ti < nT; ti++) {
+        int T = Ts[ti];
+        BwThr *thr = calloc((size_t)T, sizeof *thr);
+        pthread_t *th = calloc((size_t)T, sizeof *th);
+        atomic_store(&bw_ctl.go, 0); atomic_store(&bw_ctl.ready, 0);
+        atomic_store(&bw_ctl.done, 0); atomic_store(&bw_ctl.quit, 0);
+        size_t ws[96]; int nw = 0;            /* all T threads' buffers within ram/4 */
+        for (int i = 0; i < nwa; i++)
+            if (3 * ws_all[i] * (size_t)T <= (size_t)ram / 4 || i == 0) ws[nw++] = ws_all[i];
+        bw_max_w = ws[nw - 1];
+        for (int i = 0; i < T; i++) { thr[i].id = i; thr[i].cpu = bw_cpus[i % (bw_ncpus > 0 ? bw_ncpus : 1)]; }
+        pin_to(thr[0].cpu);
+        bw_init_thr(&thr[0]);
+        for (int i = 1; i < T; i++) pthread_create(&th[i], NULL, bw_worker, &thr[i]);
+        for (int ki = 0; ki < nk; ki++)
+            npts[kerns[ki]][ti] = bw_curve(thr, T, kerns[ki], ws, nw, pts[kerns[ki]][ti]);
+        atomic_store(&bw_ctl.quit, 1);
+        for (int i = 1; i < T; i++) pthread_join(th[i], NULL);
+        bw_sink ^= thr[0].acc;
+        bw_free_thr(&thr[0]);
+        free(thr); free(th);
+        fprintf(stderr, "  bandwidth: T=%d done\n", T);
+    }
+    pin_to(bw_cpus[0]);
+
+    printf("    curves:\n");
+    for (int ki = 0; ki < nk; ki++) {
+        int k = kerns[ki];
+        printf("      %s:\n", KNAME[k]);
+        for (int ti = 0; ti < nT; ti++) {
+            printf("        %d: [", Ts[ti]);
+            for (int i = 0; i < npts[k][ti]; i++)
+                printf("%s[%zu, %.2f, %.2f]", i ? ", " : "", pts[k][ti][i].w,
+                       pts[k][ti][i].best, pts[k][ti][i].med);
+            printf("]\n");
+        }
+    }
+
+    /* plateaus: median of best GB/s over the sizes that sit in one level */
+    printf("    plateaus:\n");
+    for (int ki = 0; ki < nk; ki++) {
+        int k = kerns[ki];
+        printf("      %s:\n", KNAME[k]);
+        for (int lvl = 1; lvl <= 4; lvl++) {
+            if (lvl == 3 && l3 <= 0) continue;
+            const char *nm = lvl == 1 ? "L1d" : lvl == 2 ? "L2" : lvl == 3 ? "L3" : "DRAM";
+            printf("        %s: {", nm);
+            int first = 1;
+            for (int ti = 0; ti < nT; ti++) {
+                int T = Ts[ti];
+                /* Capacity per thread of a shared level when T threads run on
+                   consecutive cores: S * ceil(T / shared_by) / T. */
+                double c2 = (double)l2 * (double)((T + l2sh - 1) / l2sh) / T;
+                double c3 = l3 > 0 ? (double)l3 * (double)((T + l3sh - 1) / l3sh) / T : 0;
+                double v[96]; int nv = 0;
+                for (int i = 0; i < npts[k][ti]; i++) {
+                    size_t w = pts[k][ti][i].w, tot = w * (size_t)T;
+                    int in = 0;
+                    if (lvl == 1) in = (long)w <= l1 / 2;
+                    else if (lvl == 2) in = (long)w >= 2 * l1 && (double)w <= c2 / 2;
+                    else if (lvl == 3) in = (double)w >= 2 * c2 && (double)w <= c3 / 2;
+                    else in = tot >= dram_tot;
+                    if (in) v[nv++] = pts[k][ti][i].best;
+                }
+                if (!nv) continue;
+                qsort(v, nv, sizeof v[0], dcmp);
+                printf("%s%d: %.2f", first ? "" : ", ", T, v[nv / 2]);
+                first = 0;
+            }
+            printf("}\n");
+        }
+    }
+    fflush(stdout);
+}
+
 int main(int argc, char **argv) {
-    int skip_l2 = 0;
+    int skip_l2 = 0, bandwidth = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--quick")) QUICK = 1;
         else if (!strcmp(argv[i], "--skip-l2")) skip_l2 = 1;
-        else { fprintf(stderr, "usage: %s [--quick] [--skip-l2]\n", argv[0]); return 2; }
+        else if (!strcmp(argv[i], "--bandwidth")) bandwidth = 1;
+        else { fprintf(stderr, "usage: %s [--quick] [--skip-l2] | --bandwidth [--quick]\n", argv[0]); return 2; }
     }
     page_bytes = sysconf(_SC_PAGESIZE);
     ncpu_logical = sysconf(_SC_NPROCESSORS_ONLN);
@@ -511,6 +902,7 @@ int main(int argc, char **argv) {
     printf("  os:\n");
     print_lvl("L1d", &os_l[1]); print_lvl("L2", &os_l[2]); print_lvl("L3", &os_l[3]);
     fflush(stdout);
+    if (bandwidth) { bandwidth_mode(); return 0; }
 
     printf("  measured:\n");
     int other = first_non_sibling_cpu();
