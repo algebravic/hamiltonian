@@ -5415,3 +5415,44 @@ Everything you asked for is done and builds; I checked it with `make` here.
 - `square_sum_talk_notes.md` now mentions `make`.
 
 `doc/talk` is now an empty directory, which you can delete.
+
+Question
+========
+`make tempclean` works properly.  It would make sense to have a
+similar Makefile in the Papers directory. And, does it make sense to
+only have one directory for all the latex files, whether they be talks
+or the papers. That way there would only be one figs directory. If
+that sounds reasonable can you consolidate them into the Papers
+directory?
+
+Answer
+======
+Now move the talks in and write the combined Makefile.
+
+All the papers and talks now live in `doc/Papers`, with one `figs` directory and one Makefile. I built every document with it to check.
+
+**What moved**
+- **Talks:** the three talk sources, their notes files (`*_notes.md`) and their PDFs are now in `doc/Papers`.
+- **Figures:** the talk figures (`adjacency.pdf`, `blocks_mod4.pdf`, `counts.pdf`, `kernel.pdf`) joined `doc/Papers/figs`, next to `gluing.tex` and `predictor.pdf`. The two copies of `gluing.tex` were identical.
+- **Old copies:** the old Talks Makefile and the duplicate `gluing.tex` are in `doc/Papers/_to_delete/old_Talks/`.
+- **Left over:** `doc/Talks` only has an empty `figs/` (plus a `.DS_Store`), so it can go.
+- **Script:** `hamiltonian/bounds/talk_figures.py` now writes the talk figures to `doc/Papers/figs`.
+
+**`doc/Papers/Makefile`**
+- **Targets:**
+  - `make` builds everything: 4 papers, 3 talks and 2 speaker-notes PDFs.
+  - `make papers`, `make talks` and `make notes` build one group; `make NAME.pdf` builds a single document.
+  - `make tempclean` and `make clean` work as before.
+- **Papers** get pdflatex, then bibtex on `square_sum.bib`, then pdflatex twice. bibtex reports warnings, such as the two "missing pages" entries in the bib file, through its exit status, so the Makefile treats warnings as success and stops only on real errors.
+- **Rebuilds:** the bounds papers also rebuild when a file they `\input` changes, such as the appendices and `sec_deterministic.tex`.
+- **Packages:** the Makefile comment notes that the long bounds paper needs `algorithm.sty`, and the hampath paper the CJK package.
+
+**Tested**
+- **Built with the Makefile:** `square_sum_bounds` and `pathwidth_linear`, all three talks and both notes PDFs.
+- **Built on a separate copy** (this VM lacks the two packages above): `hampath_paper_full` and `square_sum_bounds_long`.
+- `tempclean` left only sources and PDFs.
+- No errors anywhere.
+
+Your `doc/Papers` still has intermediate files from earlier runs, so
+run `make tempclean` once there.
+
