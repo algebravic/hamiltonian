@@ -93,24 +93,51 @@ def _states_from_log(text: str) -> tuple[int, int]:
     return (max(outs, default=0), sum(outs))
 
 
-def run_child(method: str, n: int, order: list, timeout: float) -> dict:
+def _rss_kb(pid: int) -> int:
+    """Resident set size of a process in KiB (``ps``; Linux and macOS)."""
+    try:
+        out = subprocess.run(["ps", "-o", "rss=", "-p", str(pid)],
+                             capture_output=True, text=True).stdout.strip()
+        return int(out) if out else 0
+    except (OSError, ValueError):
+        return 0
+
+
+def run_child(method: str, n: int, order: list, timeout: float,
+              max_rss_gb: float | None = None) -> dict:
+    """Run one method in a child process; kill it after ``timeout`` seconds or
+    when its resident memory exceeds ``max_rss_gb`` (checked once a second)."""
+    import tempfile
     cmd = [sys.executable, "-m", "hamiltonian.claude.graphillion_compare", "_child",
            method, str(n), ",".join(map(str, order))]
     t = time.perf_counter()
-    try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        return {"status": f"timeout>{timeout:.0f}s"}
-    wall = time.perf_counter() - t
-    lines = [l for l in p.stdout.splitlines() if l.startswith("{")]
+    with tempfile.TemporaryFile("w+") as fo, tempfile.TemporaryFile("w+") as fe:
+        p = subprocess.Popen(cmd, stdout=fo, stderr=fe, text=True)
+        peak_kb, killed = 0, None
+        while p.poll() is None:
+            if time.perf_counter() - t > timeout:
+                killed = f"timeout>{timeout:.0f}s"
+            elif max_rss_gb is not None:
+                peak_kb = max(peak_kb, _rss_kb(p.pid))
+                if peak_kb > max_rss_gb * (1 << 20):
+                    killed = f"killed: rss>{max_rss_gb:g}GB"
+            if killed:
+                p.kill()
+                p.wait()
+                return {"status": killed}
+            time.sleep(0.2 if time.perf_counter() - t < 5 else 1.0)
+        wall = time.perf_counter() - t
+        fo.seek(0); fe.seek(0)
+        stdout, stderr = fo.read(), fe.read()
+    lines = [l for l in stdout.splitlines() if l.startswith("{")]
     if p.returncode != 0 or not lines:
-        tail = (p.stderr.strip().splitlines() or ["?"])[-1]
+        tail = (stderr.strip().splitlines() or ["?"])[-1]
         return {"status": f"failed: {tail[:80]}"}
     res = json.loads(lines[-1])
     res["status"] = "ok"
     res["wall"] = wall
     if method == "ours":
-        res["peak_states"], res["total_states"] = _states_from_log(p.stdout + p.stderr)
+        res["peak_states"], res["total_states"] = _states_from_log(stdout + stderr)
     return res
 
 
@@ -129,6 +156,17 @@ def child_main(argv: list) -> int:
 
 # ── driver ───────────────────────────────────────────────────────────────
 
+def _ram_gb() -> float:
+    try:
+        if sys.platform == "darwin":
+            out = subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True)
+            return int(out.stdout) / (1 << 30)
+        import os
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / (1 << 30)
+    except (OSError, ValueError):
+        return 16.0
+
+
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv and argv[0] == "_child":
@@ -140,9 +178,16 @@ def main(argv=None) -> int:
     ap.add_argument("--ordering", choices=["kpw", "bfs"], default="kpw",
                     help="vertex ordering shared by all methods (default kpw: edge-count cost)")
     ap.add_argument("--timeout", type=float, default=900.0, help="seconds per run (default 900)")
+    ap.add_argument("--max-rss-gb", type=float, default=None,
+                    help="kill a run whose resident memory exceeds this (default: 80%% of RAM)")
+    ap.add_argument("--keep-going", action="store_true",
+                    help="keep trying a method at larger n after it timed out or was killed")
     ap.add_argument("--csv", help="append one row per run to this CSV file")
     a = ap.parse_args(argv)
     hi = a.hi if a.hi is not None else a.lo
+    if a.max_rss_gb is None:
+        a.max_rss_gb = 0.8 * _ram_gb()
+    gave_up: set = set()
 
     hdr = f"{'n':>3} {'method':<7} {'width':>5} {'time_s':>9} {'rss_MB':>8} {'zdd|peak':>14} {'total':>14}  count"
     print(hdr, flush=True)
@@ -155,8 +200,12 @@ def main(argv=None) -> int:
         own_w = edge_order_width(graphillion_edge_universe(adj, n, order))
         counts = set()
         for m in a.methods:
-            r = run_child(m, n, order, a.timeout)
+            if m in gave_up:
+                continue
+            r = run_child(m, n, order, a.timeout, a.max_rss_gb)
             if r["status"] != "ok":
+                if not a.keep_going:
+                    gave_up.add(m)
                 print(f"{n:>3} {m:<7} {'':>5} {r['status']}", flush=True)
                 if csv:
                     csv.write(f"{n},{a.ordering},{m},{r['status']},,,,,,,\n")

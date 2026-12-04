@@ -6068,3 +6068,35 @@ Files are in `~/Programming/Combinatorics/hamiltonian`:
 - hamiltonian/claude/graphillion_compare.py
 - hamiltonian/claude/ham_graphillion.py
 - data/graphillion_compare_vm.csv
+
+Question
+========
+I'm running it right now on the m3pro. It seems to be hung up using
+graphillion on n=58. It has a virtual memory of 58GB so it's probably
+heavily thrashing.
+
+Answer
+======
+It's almost certainly memory, not a hang. In the VM graphillion's footprint grew about 2–3× per step in n (360 MB at n = 52, 775 MB at 54), and continuing that trend puts n = 58 in the tens of GB, beyond the M3 Pro's 18 GB, so it's swapping. I'd kill that child process now; otherwise it will sit there until the one-hour timeout. Rows already finished are safe, because the script flushes the CSV after every run.
+
+I'll add a resident-memory cap per run, and have the script stop trying a method once it has failed, so the larger n aren't each attempted in turn.
+
+I've added a memory cap, and the script now stops trying a method once it has failed. Neither change affects the run you have going, since the changed script is only picked up when you start a new run.
+
+- **Memory cap:** a new `--max-rss-gb` option kills any run whose resident memory exceeds the cap, checked every second. The default is 80% of RAM, about 14 GB on the M3 Pro. The kill shows up in the table and the CSV as `killed: rss>…GB`.
+- **Stop after a failure:** once a method times out or is killed, the script skips it at larger n while still running the other methods. Pass `--keep-going` to keep trying it anyway.
+
+I tested the kill in the VM with a 0.33 GB cap: graphillion at n = 52 was stopped cleanly and our DP carried on.
+
+To recover now:
+1. Kill the current n = 58 graphillion child, or the whole script if that's easier. The CSV is flushed after every row, so everything that finished is already saved.
+2. Restart from n = 58 so our DP's times still get recorded:
+   ```
+   uv run python -m hamiltonian.claude.graphillion_compare 58 67 --methods ours as-is --timeout 3600 --csv data/m3pro/graphillion_compare.csv
+   ```
+
+On 58 GB of virtual memory: that figure is reservations, not memory in use. Resident memory is what triggers swapping on the 18 GB machine, so the cap tests resident memory. At this point the useful numbers are graphillion's last completed n and its peak memory there, set against our DP's flat ~45 MB.
+
+The file is in `~/Programming/Combinatorics/hamiltonian`:
+- hamiltonian/claude/graphillion_compare.py
+
