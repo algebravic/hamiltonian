@@ -1,0 +1,42 @@
+-- Hamiltonian paths (OEIS A071983 on the square-sum graphs G_n) and, as a
+-- variant, Hamiltonian cycles.  The datum: degree so far (capped at 2),
+-- the chains of the partial path (blocks over the degree-1 vertices),
+-- the path ends that have left, and whether the path has closed.
+
+problem ham_paths(G : Graph) {
+  semiring Count
+  attr deg : 0..2
+  partition chain over {u : deg u = 1} acyclic
+  counter ends : 0..2
+  counter closed : 0..1
+  edge (u, v)
+      requires deg u < 2 ∧ deg v < 2
+      effect deg u += 1; deg v += 1; join(chain, u, v)
+  leave u
+      requires deg u ≥ 1
+      effect if deg u = 1 then ends += 1
+  close chain
+      requires last_step
+      effect closed += 1
+  accept closed = 1 ∧ ends = 2 by path-shape
+  prune dead_D by dead-D
+  prune dead_C by dead-C
+
+  variant cycles {
+    partition chain over {u : deg u = 1}
+    leave u
+        requires deg u = 2
+    accept closed = 1 by cycle-shape
+    prune dead_C by dead-C
+  }
+}
+
+-- The hand-written C kernel, described in the implementation layer
+-- (parsed and checked; code generation is milestone 2).
+impl ham_paths as key16 {
+  key    Packed(slots = 16, bits = 4)
+  value  u64
+  table  SortMerge(spill = true)
+  sweep  Crt(moduli = 2)
+  order  kpw(cost = edges)
+}

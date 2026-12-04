@@ -1,0 +1,9 @@
+-- Spanning linear forests: edge sets with every degree ≤ 2 and no cycle.
+problem path_covers(G : Graph) {
+  attr deg : 0..2
+  partition chain over {u : deg u = 1} acyclic
+  edge (u, v)
+      requires deg u < 2 ∧ deg v < 2
+      effect deg u += 1; deg v += 1; join(chain, u, v)
+  accept true by path-cover
+}

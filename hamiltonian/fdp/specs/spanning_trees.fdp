@@ -1,0 +1,12 @@
+-- Spanning trees: the components of the chosen edges, over all frontier
+-- vertices; a component may only finish at the last step.
+problem spanning_trees(G : Graph) {
+  partition comp over all acyclic
+  counter closed : 0..1
+  edge (u, v)
+      effect join(comp, u, v)
+  close comp
+      requires last_step
+      effect closed += 1
+  accept closed = 1 by spanning-tree
+}

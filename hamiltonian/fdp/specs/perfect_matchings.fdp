@@ -1,0 +1,10 @@
+-- Perfect matchings.
+problem perfect_matchings(G : Graph) {
+  attr deg : 0..1
+  edge (u, v)
+      requires deg u = 0 ∧ deg v = 0
+      effect deg u += 1; deg v += 1
+  leave u
+      requires deg u = 1
+  accept true by perfect-matching
+}
