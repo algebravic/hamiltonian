@@ -2203,6 +2203,7 @@ typedef struct SM_CACHE_ALIGN {
     double           t_flush_ms;
     double           t_merge_ms;
     size_t           raw_out;
+    size_t           pruned;       /* outputs dropped as dead (prune=drop) */
 } SMWorker;
 
 /* ── In-sweep spill ──────────────────────────────────────────────────
@@ -2753,6 +2754,7 @@ static void *sm_worker_runs(void *arg) {
     w->t_compute_ms = (t1 - t0) - t_flush_acc;
     w->t_flush_ms   = t_flush_acc;
     w->raw_out      = raw_out;
+    w->pruned       = pruned;
     if (pruned) __sync_fetch_and_add(&sm_prune_dropped, pruned);
 
     sm_free(ws->buf); ws->buf = NULL;
@@ -3950,10 +3952,13 @@ void sm_set_cap_policy(int automatic, uint64_t cap_min, uint64_t max_runs) {
 #define SM_CAP_SAMPLE 65536
 /* Written outputs of an evenly spaced sample of the input (same transitions,
    eliminations and pruning as sm_worker_runs; cycles are not counted).    */
+/* per_out / per_gen (NULL, or SM_CAP_SAMPLE entries): for each sampled state,
+   its written outputs and its outputs before pruning (for --instrument).  */
 static size_t sm_sample_outputs(const SMEntry *in, size_t ni, int fs, int v_idx,
                                 const int *widxs, int n_back,
                                 const int *elim_desc, int n_elim,
-                                int step, int n, size_t *n_sampled) {
+                                int step, int n, size_t *n_sampled,
+                                uint32_t *per_out, uint32_t *per_gen) {
     size_t S = ni < SM_CAP_SAMPLE ? ni : SM_CAP_SAMPLE;
     *n_sampled = S;
     if (!S) return 0;
@@ -3964,6 +3969,7 @@ static size_t sm_sample_outputs(const SMEntry *in, size_t ni, int fs, int v_idx,
     int n_masks = small_subsets(n_back, masks);
     for (size_t j = 0; j < S; j++) {
         wkey_t base = skey_unpack(in[(size_t)((double)j * (double)ni / (double)S)].key);
+        uint32_t o_j = 0, g_j = 0;
         for (int mi = 0; mi < n_masks; mi++) {
             int Sb = masks[mi];
             wkey_t nk = base; int valid = 1;
@@ -3978,11 +3984,59 @@ static size_t sm_sample_outputs(const SMEntry *in, size_t ni, int fs, int v_idx,
                 nk = apply_elim_seq(nk, fs, elim_desc, n_elim, step, n, 0, &dummy);
                 if (!nk) continue;
             }
+            g_j++;
             if (sm_prune_mode == 2 && sm_prune.active && sm_prune_classify(nk)) continue;
-            out++;
+            out++; o_j++;
         }
+        if (per_out) per_out[j] = o_j;
+        if (per_gen) per_gen[j] = g_j;
     }
     return out;
+}
+
+/* ── Shard simulation (--instrument; doc/run_plots_design.md) ────────────
+   The sweep gives worker i the contiguous slice i of the input, which is in
+   eh_hash order.  To see what the hash buys, the cap sample (evenly spaced
+   in that order, so in effect random) is cut into P contiguous parts twice:
+   in its own (hash) order, and after sorting it by raw key -- the order the
+   table would have without the hash.  Printed: max/mean over the P parts
+   of the written outputs and of the outputs before pruning.  With S/P
+   samples per part the hash figure is the sampling-noise floor.          */
+static const SMEntry *sm_sim_in;
+static size_t sm_sim_ni, sm_sim_S;
+static size_t sm_sim_pos(size_t j) {
+    return (size_t)((double)j * (double)sm_sim_ni / (double)sm_sim_S);
+}
+static int sm_sim_cmp(const void *a, const void *b) {
+    u64 x = sm_sim_in[sm_sim_pos(*(const uint32_t *)a)].key;
+    u64 y = sm_sim_in[sm_sim_pos(*(const uint32_t *)b)].key;
+    return x < y ? -1 : x > y;
+}
+static double sm_sim_maxmean(const uint32_t *v, const uint32_t *idx, size_t S, int P) {
+    double tot = 0, mx = 0;
+    for (int p = 0; p < P; p++) {
+        size_t lo = S * (size_t)p / (size_t)P, hi = S * (size_t)(p + 1) / (size_t)P;
+        double t = 0;
+        for (size_t j = lo; j < hi; j++) t += v[idx ? idx[j] : j];
+        /* parts differ in size by at most one sample: compare per-sample means */
+        if (hi > lo) { t /= (double)(hi - lo); if (t > mx) mx = t; tot += t; }
+    }
+    return tot > 0 ? mx / (tot / P) : 1.0;
+}
+static void sm_shard_sim(const SMEntry *in, size_t ni, size_t S, int P,
+                         const uint32_t *per_out, const uint32_t *per_gen) {
+    if (S < (size_t)P * 16 || P < 2) return;
+    uint32_t *idx = (uint32_t *)malloc(S * sizeof(uint32_t));
+    if (!idx) return;
+    for (size_t j = 0; j < S; j++) idx[j] = (uint32_t)j;
+    sm_sim_in = in; sm_sim_ni = ni; sm_sim_S = S;
+    qsort(idx, S, sizeof(uint32_t), sm_sim_cmp);
+    fprintf(stderr,
+        "  [inst]   shard_sim: P=%d S=%zu out_key=%.3f out_hash=%.3f "
+        "gen_key=%.3f gen_hash=%.3f\n", P, S,
+        sm_sim_maxmean(per_out, idx, S, P), sm_sim_maxmean(per_out, NULL, S, P),
+        sm_sim_maxmean(per_gen, idx, S, P), sm_sim_maxmean(per_gen, NULL, S, P));
+    free(idx);
 }
 
 typedef struct { size_t C, need, lo, pred, sampled; int fits; } SMCapChoice;
@@ -4045,9 +4099,17 @@ static void sm_fused_sweep(SMTab *curr, SMTab *nxt,
         if (ext_runs) {
             capc.C = sm_cfg.worker_cap; capc.fits = -1;
         } else {
+            uint32_t *po = NULL, *pg_ = NULL;
+            if (instrument) {
+                po  = (uint32_t *)malloc(SM_CAP_SAMPLE * sizeof(uint32_t));
+                pg_ = (uint32_t *)malloc(SM_CAP_SAMPLE * sizeof(uint32_t));
+                if (!po || !pg_) { free(po); free(pg_); po = pg_ = NULL; }
+            }
             size_t samp_out = sm_sample_outputs(curr->data, ni, fs, v_idx, widxs, n_back,
                                                 elim_idxs_desc, n_elim, step, n,
-                                                &capc.sampled);
+                                                &capc.sampled, po, pg_);
+            if (po) sm_shard_sim(curr->data, ni, capc.sampled, P, po, pg_);
+            free(po); free(pg_);
             size_t pred = capc.sampled
                         ? (size_t)((double)samp_out * (double)ni / (double)capc.sampled + 0.5)
                         : 0;
@@ -4390,9 +4452,10 @@ static void sm_fused_sweep(SMTab *curr, SMTab *nxt,
             spilled_runs ? sm_spill_dir_get() : "-");
         for (int i = 0; i < P; i++) {
             fprintf(stderr,
-                "  [inst]     w%-2d  %6.0fms / %6.0fms / %6.0fms / %2d / %zuK\n",
+                "  [inst]     w%-2d  %6.0fms / %6.0fms / %6.0fms / %2d / %zuK  out=%zu pruned=%zu\n",
                 i, W[i].t_compute_ms, W[i].t_flush_ms,
-                W[i].t_merge_ms, WS[i].n_runs, W[i].out_len/1000);
+                W[i].t_merge_ms, WS[i].n_runs, W[i].out_len/1000,
+                W[i].raw_out, W[i].pruned);
         }
     }
 

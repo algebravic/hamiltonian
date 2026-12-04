@@ -223,6 +223,39 @@ algorithm for an optimal one.
 $\Gn$ has no such geometry, so finding an optimal ordering, and choosing well
 among the many optimal ones (Sections~\ref{sec:ordering}, \ref{sec:ordering2}
 and~\ref{sec:kpw}), is a large part of the work here.
+
+Knuth's draft of Section~7.2.2.4 of \emph{The Art of Computer Programming}
+\cite{KnuthFasc8a} presents the method as Algorithm~E (``dynamic enumeration''),
+with a variant E+ for paths.
+At step~$m$ it decides all edges from vertex~$m$ to later vertices, so its
+frontier is the set of unprocessed vertices with a processed neighbour; Knuth
+describes Pettersson's version, which works with the processed side as we do, as
+dual to it.
+For an ordering~$\sigma$, the frontier of Algorithm~E is the frontier of our
+DP for the reversed ordering, so the best width is again the pathwidth.
+Its classes are named by marked involutions (each frontier vertex inner, bare,
+or an end paired with its mate, numbered by first occurrence), which carry the
+same information as our states.
+There are three differences.
+(i)~Algorithm~E counts the cycles of every induced subgraph $G|\{1,\ldots,m\}$
+in one run, and E+ counts the paths by adding a vertex~$\infty$ adjacent to
+every vertex, which adds one element to every frontier; we handle path ends in
+the state itself, without an extra vertex.
+For square-sum graphs $G|\{1,\ldots,m\}=G_m$, so E+ in the natural order would
+give every $|\text{Ham}(G_m)|$, $m\le n$, at once; but at $n=77$ that order has
+frontier width about~$60$, against pathwidth~$16$.
+(ii)~Algorithm~E stores each generation of classes in a trie with arbitrary-precision
+weights, traversing the old trie in lexicographic order and inserting into the
+new one (its exercises compress the old trie to a few bits per node), where we
+sort and merge packed $64$-bit keys with $64$-bit counts and recover overflows
+by the Chinese remainder theorem.
+(iii)~Algorithm~E discards a class only when a transition fails; it has no
+counterpart of Du's connectivity and forced-end tests (Section~\ref{sec:prune}).
+Knuth's largest computations are the knight's tours of the $8\times32$ board:
+the closed tours with frontiers of $16$ or $17$ vertices, at most
+$8.3\cdot10^{8}$ classes per step and $128$\,GB per trie, and the open tours
+in $33$ days on a machine with $2$\,TB of RAM.
+
 We found Pettersson's paper only after the DP had been developed.
 
 \subsection{MaxSAT pathwidth ordering}
