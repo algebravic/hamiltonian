@@ -59,7 +59,7 @@ def count_with_graphillion(n: int, verbose: bool = False) -> int:
     if not edges:
         return 0
 
-    gln.GraphSet.set_universe(edges)
+    gln.GraphSet.set_universe(edges, traversal='as-is')   # keep our order: the default 'greedy' reorders the edges
     paths = gln.GraphSet.paths(is_hamilton=True)
     return int(paths.len())
 

@@ -5456,3 +5456,615 @@ All the papers and talks now live in `doc/Papers`, with one `figs` directory and
 Your `doc/Papers` still has intermediate files from earlier runs, so
 run `make tempclean` once there.
 
+Question
+========
+Here's the n=77 run on linux with v2:
+`data/linux_data/new_77_sm_new_pruned-v2.txt`
+
+Answer
+======
+H(77) = 98,510,838,812,245,048,911 is confirmed: the v2 run gives the same count as the edges run. The two orderings differ in all 77 positions, so this is an independent check. I've added n=77 everywhere n=76 went.
+
+**The two runs**
+
+| n=77 | edges ordering | v2 ordering |
+|---|---|---|
+| peak states | 3.64 G | 6.25 G |
+| total states | 39.0 G | 66.4 G |
+| edges | 111 G | 179 G |
+| DP time (64 threads) | 2784 s | 5093 s |
+| spilled | 0 | 0 |
+
+- **The v2 run needed 1.6× the edges**, a little better than the 1.9× its edge bound predicted.
+- **Both runs needed the CRT.** Counts first wrapped at step 75 and were recovered by one replay modulo 2⁶¹ − 1. That suffices because the Bregman bound, 2^120.6, is below the combined modulus 2¹²⁵.
+
+**Updated**
+- **`data/b071983.txt`**: now has n=77.
+- **Talks** (`counting_hamiltonian`, `engineering_hamiltonian`): n ≤ 77 throughout, and an n=77 row in each table.
+  - The counting talk notes that pathwidth rises to 16 at n=77. Its final slide now gives H(77), and the cascade box gives "n=77 in 46 min on 64 cores; n=76 on an 18 GB laptop".
+  - To keep the tables on their slides, I dropped row 58 in the counting talk and rows 62–63 in the engineering talk.
+  - The speaker notes, both the `.md` files and the `\note`s, are updated too.
+- **Hampath paper:** a table row and a new paragraph, "The value for n=77".
+  - It covers the 17-slot key (a 128-bit working key, packed into 63 bits when stored, and why that's possible), both runs, the V7 run that ran out of spill space, the CRT recovery and the residuals.
+- **Bounds paper, short and long:** n ≤ 77 throughout, and a remark sentence giving H(77)/H(76) ≈ 3.42 and r(77) = −0.07. The r(n) table has an n=77 column, and its caption statistics are recomputed for 40 ≤ n ≤ 77:
+
+| | 40 ≤ n ≤ 75 | 40 ≤ n ≤ 76 | 40 ≤ n ≤ 77 |
+|---|---|---|---|
+| mean of r(n) | −0.69 | −0.67 | −0.66 |
+| standard deviation | 0.71 | 0.70 | 0.70 |
+| least-squares slope a | −0.9 | −0.7 | −0.55 |
+
+  The slope keeps shrinking as values are added, so the "extra −log n" reading is getting weaker. The caption already says the range is short.
+- **Generated appendix** (`app_data.tex`): regenerated with `long_data.py`; the scaling-predictor residual at n=77 is +2.05. The deterministic section and the algorithms appendix also mention n=77.
+- **All four papers and both talks build cleanly.**
+
+**A correction to my earlier n=76 text.** The hampath paper said the
+n=76 counts "wrapped" and were recovered by CRT. That was wrong. No
+per-state count wrapped at n=76; the final total is accumulated in 128
+bits, which is how H(76) > 2⁶⁴ came out without a replay. n=77 is the
+first case that actually needed the CRT. The paper now says this
+correctly.
+
+Question
+========
+For the timing table, I'll rerun things from 58-75 on the m3pro, and
+70-75 on linux with edge ordering. A lot of the timing values in table
+are from old runs (probably even using extendible hashing instead of
+sort-merge). A few cleanups: (1) right now the `[prune]` lines are
+printed even if verbose isn't chosen. (2) I think that sort-merge
+should now be the default, since it's uniformly better.
+
+By way of comparison it's good to mention the original 97 minute run
+for n=60. I just reran it with sort-merge and edge ordering on the
+m3pro, and it was 44 seconds.
+
+Answer
+======
+Both cleanups are in. I checked them on G₄₀, where every mode gives 39550 paths.
+
+1. **`[prune]` lines.** The per-step `[prune]` lines in the default `drop` mode now print only with `-v` or `--profile`. Until now `--instrument` alone also printed them, which is why they turned up in your logs. `--prune report` still prints its dead-state counts whatever you choose, since that output is the point of that mode. On G₄₀ there are no `[prune]` lines with no flags or with `--instrument`, and 39 with `-v`.
+2. **Sort-merge is the default backend.**
+   - `--eh` selects the old single-threaded extendible-hashing backend.
+   - `--sort-merge` is still accepted, so existing command lines and scripts keep working; it now does nothing extra. Combining it with `--eh` is an error.
+   - Only the EH backend checkpoints. `ham_count` used to set an automatic checkpoint path for n ≥ 50, so every sort-merge run would have printed the "checkpoint_path ignored" warning. It now sets one only with `--eh`. An explicit `--checkpoint` with sort-merge still warns.
+
+On the n=60 comparison: everything we've written
+(`hampath_paper_full.tex`, the engineering talk, `app_algorithms.tex`)
+says the 97-minute EH laptop run was **n = 61**: "n = 61 in 97 minutes
+in under 2 GB". Your 44 s rerun is n = 60, so the two numbers aren't
+for the same graph. Is the 97 minutes really n = 60, or should we
+rerun n = 61 with sort-merge and the edge ordering on the M3 Pro? Once
+I know which, I'll add the before/after comparison to the paper and to
+the engineering talk's results.
+
+Question
+========
+I just ran n=61 on the m3pro: `data/m3pro/m3pro_61_edge.txt`
+
+Answer
+======
+On the M3 Pro, n=61 now takes **95 s**, against 97 minutes for the original extendible-hashing run on the same laptop: about 60× faster. The count matches the b-file (3,711,439,128,718). It used 6 threads, peaked at 5.5·10⁷ states and 5.9 GB resident memory, and the ordering took 1.75 s.
+
+Memory went the other way: under 2 GB before, 5.9 GB now. Fewer states, but the parallel sort–merge keeps per-worker buffers and runs. The paper gives both figures.
+
+I've added the comparison here:
+- **Engineering talk:**
+  - the outline now says "n=61 on a laptop: 97 min (EH) → 95 s now";
+  - the "same algorithm, two machines" bullet now compares the laptop's EH and sort–merge times;
+  - the closing slide says "n=61 on a laptop: 97 min, now 95 s".
+- **Counting talk:** the slide that said "Now, with pruning: 282 s" now says 95 s, with sort–merge, pruning and the edge-count ordering. The 1177 s → 282 s pruning comparison is still on its own slide.
+- **Hampath paper:** after the 699 s Linux figure, a new sentence gives n=61 in 95 s on the laptop, with peak states and memory, and n=60 in 44 s.
+- **Bounds paper's algorithms appendix:** after the 97-minute sentence, a new sentence gives the current 95 s.
+
+The 95 s combines everything since the 97-minute run: the sort–merge rewrite, pruning and the better ordering. The text says that, rather than attributing the speedup to any one change.
+
+The talks, the hampath paper and the long bounds paper are rebuilt. The notes PDFs aren't; `make` will rebuild them from the updated sources.
+
+Your log still shows the "checkpoint_path ignored" warning because the
+Mac hasn't pulled this morning's change yet.
+
+Question
+========
+For the algorithms in kobayashi-pw we created a DSL which allowed us
+to specify the overall algorithm quite concisely. This allowed a
+formal high level specification, along with data structure
+annotations. Can we do the same thing for DP algorithms like the ones
+in this repo?
+
+Answer
+======
+Yes. The frontier DPs here fit the same pattern, though the abstraction is different from kpw's. The kobayashi-pw DSL describes searches over vertex *sets*, where a state is the set S of vertices placed so far. Here a state is a labelled boundary: a value for each frontier vertex, plus a pairing of the path ends. So it would be a second DSL with the same three-layer design, not an extension of the first.
+
+**What would carry over unchanged**
+- **Layer P, the problem.** P is a mathematical specification. Every value-preserving reduction is tied to a named lemma.
+- **Layer D, the data choices.** D holds annotations that can change the running time, never the answer.
+- **The engine.** It is written once and proved once, against an abstract interface.
+
+**What P would describe.** The setting is the frontier DP along an ordering, over a semiring. A step introduces v, chooses which of v's back-edges to use, eliminates the vertices that are finished, canonicalises the state, prunes it, and adds its count to the entry with the same key. The Hamiltonian-path instance would read roughly like this:
+
+```python
+P = FrontierDP("ham_paths", semiring=Count())          # Count | Mod(p) | MinPlus | Bool | Poly
+P.vertex_attr("deg", range(3))                          # path-degree so far, at most 2
+P.partition("chain", acyclic=True)                      # which frontier ends are joined
+P.edge_rule(lambda u, v: deg[u] < 2 and deg[v] < 2 and not same_chain(u, v))
+P.eliminate(require=deg >= 1)                           # deg 1 on leaving: a path end
+P.accept(global_ends <= 2, chains == 1, by=lemma.path_shape)
+P.prune(forced_ends > 2, by=lemma.dead_D)               # Du's (D), and the dangling-end rule
+P.prune(disconnected_rest, by=lemma.dead_C)             # Du's (C)
+P.variant("cycles", close_only_at_last_step=True)
+P.impl(key=Packed(bits_per_slot=4, slots="pw+1", pack="base12-triples"),
+       values=U64(crt="auto"), table=SortMerge(), threads="auto", spill_dir=...)
+```
+
+**Many problems differ only in their constraints.** Per-vertex degree bounds plus a connectivity partition is the "frontier-based search" setting of Minato's group: Graphillion, and the TdZdd library, whose "spec" interface is the nearest existing thing to this proposal. Within that setting:
+- Hamiltonian cycles: every vertex ends with degree 2, and there is one component.
+- Spanning trees and forests: acyclic, connected or not.
+- Path covers: degree ≤ 2, acyclic.
+- Matchings and perfect matchings: degree ≤ 1, no partition needed.
+- k-factors and Steiner trees follow the same way.
+
+What TdZdd and Graphillion don't have, as far as I know, are proof obligations, data-layer refinements, or counting at our scale (sort–merge, spill, CRT). I'd want to check the literature properly before claiming that in writing.
+
+**The proof obligations**, the analogue of O1–O4 for kpw:
+- **O1, congruence.** The number of completions depends only on the boundary datum. This is the "completions depend only on β" lemma in the hampath paper. It's one lemma per constraint family, not one per problem.
+- **O2, exact transitions.** Each partial solution, extended by one chosen edge set, gives exactly one output state.
+- **O3, canonical key.** The key is injective on states, i.e. the canonical relabelling is correct.
+- **O4, pruning.** Every pruned state has no completions.
+- **O5, encoding capacity** (new). Slots ≥ in-step width, labels ≤ the alphabet, back-edges ≤ the subset limit.
+
+O5 is where the DSL would have paid for itself. All three serious bugs this project has had were capacity violations in hand-written code: back-edges silently capped at 8, the 16th slot overlapping the flag bits, and the 17-slot key. In a DSL these become checked facts derived from P plus the ordering's width, not comments.
+
+**Other things it would give**
+- **A test oracle.** An automatic check of every spec against brute force on small random graphs, the Held–Karp tests we wrote by hand for each change.
+- **Derived bounds.** State-count bounds like S(w), and the edge-count ordering cost, could be derived from the alphabet automatically instead of worked out per problem. That ties the DSL back to kobayashi-pw's secondary costs, so the spec would choose its own ordering cost.
+
+**What's harder than for kpw**
+- **Speed.** The hot loop in `ham_dp_c.c` is hand-tuned: only the edge subsets of size ≤ 2 are enumerated, keys are nibble-packed, and pruning is fused into the sweep. Generated code would have to match it. kobayashi-pw's `dsl_codegen_perf.md` says what parity cost there.
+- **Checking O1.** Congruence can't be checked mechanically in general. The realistic approach is the one kpw uses: a library of lemmas for the supported constraint families, plus randomized brute-force checks, not a theorem prover.
+
+**A sensible order**
+1. **An interpreter.** An eager Python interpreter of P, with the brute-force oracle, reproducing the Hamiltonian path and cycle counts on small graphs. About as big as kobayashi-pw's milestone 1.
+2. **Code generation.** Lowering to the existing sort–merge engine, so P generates the sweep kernel and the key codec while the storage layer stays as it is. Done when it matches the current code on n = 58–61.
+3. **Other problems.** Spanning trees, path covers and matchings, to show the generality.
+
+Shall I write the design note, `doc/frontier_dsl_design.md`, in the
+style of kobayashi-pw's `dsl_design.md`?
+
+Question
+========
+Write a design note in the style of kobayashi-pw.
+
+Answer
+======
+I've written the design note: `doc/frontier_dsl_design.md`. It follows the section structure of kobayashi-pw's `dsl_design.md`, from the abstract model and its proof obligations through to the open decisions. Nothing is implemented yet.
+
+- **§0, why it's one algorithm.** The counting programs are one frontier sweep over an ordering. They differ only in the boundary datum (a value per frontier vertex, a partition, bounded counters) and three local rules: what an edge does, what leaving the frontier requires, and what is accepted at the end. A table instantiates this for Hamiltonian paths and cycles, path covers, spanning trees, perfect matchings and others.
+- **§1, the abstract model and its obligations.**
+  - O1: the datum is a congruence (completions depend only on it).
+  - O2: the transitions are exact.
+  - O3: the canonical key is correct.
+  - O4: pruning is sound.
+  - O5: **capacity**, checked when the run is planned.
+  - O6: the acceptance test is correct.
+
+  It also gives the engine in pseudocode, and Theorem E: under O1–O6, the engine returns the exact count. That's the hampath paper's §3 argument, proved once for every problem. The note points out that our three serious bugs (the back-edge cap, the 16th slot, the 17th slot) were all O5 violations, which the DSL would catch before any state is generated.
+- **§§2–3, the syntax of both layers.** The problem layer has a lemma library: degree and connectivity congruence, path and cycle shape, small subsets, first-occurrence canonical labels, the dangling-end bound, Du's (D) and (C), and the CRT bound. The data layer (key encoding, value arithmetic, table, sweep, ordering cost) comes with a refinement condition for each annotation.
+- **§4, Hamiltonian paths in the DSL.** About 15 lines for the problem and 8 for the data. Three things the current code works out by hand fall out of the spec:
+  - the 9-label bound that justified key17;
+  - only enumerating edge subsets of size ≤ 2;
+  - the dangling-end check, which becomes overflow of a counter bounded by 2.
+- **§5, generality.** Each problem comes with an exact test oracle. Spanning trees are the strongest test: the matrix-tree theorem gives exact counts at any size, and they exercise a partition over all frontier vertices.
+- **§6, out of scope.** Held–Karp, which is a set-based DP and so belongs to kobayashi-pw's family, and tree-decomposition DPs.
+- **§7, what it buys and what it doesn't.** The state-count bound and the edge-count ordering cost can be derived from any spec and handed to kobayashi-pw as its secondary cost. O1 still rests on lemmas plus randomized checks, not a prover, and speed isn't guaranteed.
+- **§8, implementation in four milestones:**
+  1. an interpreter with test oracles;
+  2. C kernels generated per spec, plugged into the existing sort–merge storage layer (which stays hand-written);
+  3. parity with `ham_dp_c.c`: identical per-step state counts, and within 10% on time;
+  4. spanning trees, path covers and matchings.
+- **§9, open decisions.**
+  - Where it lives: `hamiltonian/fdp/`, or beside kobayashi-pw.
+  - Whether generated kernels replace or sit beside `ham_dp_c.c`.
+  - Which semirings to support first; I suggest plain counts and counts mod p.
+  - Whether the derived ordering cost should feed kobayashi-pw automatically.
+
+One claim needs checking before it goes into anything public. As far
+as I know, the existing frontier-based ZDD frameworks (Graphillion,
+TdZdd) lack proof obligations, a data layer and counting at this
+scale. The note marks this as unverified.
+
+Question
+========
+As far as ZDD frameworks, I'm guessing that you're correct. To confirm
+this you'd have to look through the papers produced by Minato's group.
+
+Answer
+======
+Now update the DSL note's prior-work paragraph.
+
+Mostly yes, but one part of my claim was wrong. I checked the frontier-based search paper and the group's grid-counting report.
+
+**Confirmed: no proof obligations.** The frontier-based search paper is a real generalisation and covers much of what my design's §0 table does. The user supplies constraint parameters: D (allowed degree values per vertex), P (vertex pairs that must share a component), S (pairs that must not), C (allowed component counts), Q (allowed cycle status), and T (allowed edge counts). Section 3.2 and Table 1 express s-t paths, spanning trees, Steiner trees, matchings, cycles, and other subgraph types as parameter settings. But it gives no general correctness theorem for user-defined constraints and no formal proof obligations. Its reasoning is informal, drawing on the Simpath analysis in Section 2.2. Within that framework, parallelism is not mentioned. Overflow handling and modular arithmetic are not mentioned.
+
+**Wrong: "counting at scale" is not new.** Iwashita, Nakazawa, Kawahara, Uno and Minato's grid-path program did it in 2013. For the n=25 result, the authors used a "64-bit modular arithmetic version" of their parallel program and combined results with the Chinese Remainder Theorem. They ran 9 times with coprime moduli and then reconstructed the exact answer. It was parallel too: the n=25 runs used 30 cores. It was not a general framework, though: the method is specialized to square grid graphs. The state compression relies on the graph being planar. Pettersson, already cited, also used CRT.
+
+So what is actually new in the DSL proposal is narrower:
+- proof obligations with a lemma library, above all the capacity check;
+- separating the specification from the data layer, with refinement conditions for sort–merge, spilling, and CRT replay from a snapshot rather than whole runs;
+- deriving the ordering cost from the specification and optimising exactly over pathwidth-optimal orderings.
+
+I found no exact ordering optimisation in the frontier-based search papers I read. That is the weakest of these claims, because I didn't read every follow-up.
+
+**What I changed**
+- **`doc/frontier_dsl_design.md`**: the prior-work paragraph now records these findings, including the correction.
+- **`hampath_paper_full.tex`, the paragraph after Pettersson**: it now says Minato's group developed the same idea as frontier-based search, a framework for degree, connectivity and cycle constraints, with citation `KawaharaFBS17`. It also says the grid-path counts used modular arithmetic and CRT, citing `IwashitaGrid13`.
+- **`hampath_paper_full.tex`, Safeguards section**: it still said the driver "raises an error" when a count wraps. It now describes the CRT replay.
+- **A bibliography error:**
+  - the `graphillion` entry had the author list of a different paper, on distribution-loss minimisation;
+  - it now cites Inoue, Iwashita, Kawahara and Minato, *Int. J. Softw. Tools Technol. Transf.* 18(1) (2016) 57–66, which I checked against Springer;
+  - I also added a bib entry for the TdZdd report (`IwashitaTdZdd13`).
+- **Build**: the hampath paper rebuilds with no undefined references.
+
+Question
+========
+I've skimmed the design note. It seems good.  The location
+`hamiltonian/fdp` sounds reasonable. For now the generated kernels
+should stand beside the ones that have been previously
+constructed. The semirings should be Count and Mod(p) for now, the
+others later.  Ultimately it would be good to emit the ordering costs
+to kobayashi-pw automatically. Why don't we have that available as an
+option. Also, I like the "pretty printed" versions that you
+give. Right now, as far as I understand, they are generated by the
+python code. Ultimately I'd like to be able to write them that way,
+and have a compiler translate them.
+
+Answer
+======
+I've recorded your decisions in `doc/frontier_dsl_design.md` and added a new §10 on writing specs as text and compiling them. Nothing is implemented yet.
+
+**§9 Decisions (now settled)**
+1. The code lives in `hamiltonian/fdp/`.
+2. The generated kernels sit beside the hand-written ones (`key16`, `key17`), as a separate backend you choose explicitly (`ham_count --backend fdp:NAME`). A comparison test runs both on the same orderings.
+3. The semirings are Count and Mod(p) for now. Mod(p) is the arithmetic the CRT replays already use, so the generated kernels can reuse the overflow handling. The internal representation keeps the semiring abstract, so MinPlus and Poly can be added later without touching the front end.
+4. The ordering cost is an option, `--kpw-cost derived` or `cost = derived` in the impl block. The compiler derives the edge-count bound from the spec and writes it in a form kobayashi-pw can use. The hand-chosen costs stay the default. A new milestone 5 accepts the derived cost once two things hold:
+   - for Hamiltonian paths it reproduces today's `edges` cost exactly;
+   - it gives a working cost for spanning trees, which have none now.
+
+**§10 The textual language and its compiler**
+- **Pipeline:** `NAME.fdp` → parser → name resolution and type checking → the same internal representation the embedded Python API builds → lemma checks → interpreter or C generator. The Python API stays, for programmatic use and tests.
+- **Parser:** hand-written recursive descent, roughly 400–600 lines with no dependencies, chosen for good error messages. Every error, including capacity failures, points at a line and column of the `.fdp` file.
+- **Syntax:** exactly the pretty-printed forms in the note, with a formal grammar to be written in `hamiltonian/fdp/grammar.md`.
+  - Every Unicode operator has an ASCII spelling (`∧`/`and`, `≤`/`<=`, `∈`/`in`, …), so specs can be typed on any keyboard.
+  - Comments start with `--`.
+  - Variants override named clauses and inherit the rest.
+- **Round-trip tests keep the printer and the parser equivalent:** parse(pretty(x)) = x for anything the Python API can build, and pretty(parse(src)) = the normalised src.
+- **Command line:** `python -m hamiltonian.fdp check | pretty | run | cost`.
+- **Later:** the same front end could take a second grammar for kobayashi-pw's DSL, whose specs are also Python today. That would be a separate change in that repository.
+
+**Milestones:** the parser comes first (milestone 0), so the specs are `.fdp` files from the start. The interpreter with its test oracles is milestone 1.
+
+Shall I start on milestone 0 (the grammar, then the parser, type
+checker and pretty-printer) together with milestone 1?
+
+Question
+========
+Start on milestone 0 together with 1.
+
+Answer
+======
+Eager dict evaluation; fix with a conditional.
+
+Passes under Python 3.10 too. Now cross-check the cycle counts against the hand-written C kernel.
+
+I've finished milestones 0 and 1. The new package is in `hamiltonian/fdp/` and the tests are in `tests/test_fdp.py`; you'll need to commit both.
+
+**Test results.** `tests/test_fdp.py` gives 92 passed and 13 skipped, about 70 s under Python 3.10 in the VM. The 13 skips are n < 15, where the b-file has no entries.
+- **Round trip:** parsing a pretty-printed spec gives back the same spec, for every spec file in both the Unicode and ASCII spellings. Printing that again gives the same text.
+- **Errors:** 13 malformed specs each give the expected `file:line:col` error.
+- **Embedded API:** building `perfect_matchings` through the Python builder gives the same result as parsing the text file.
+- **Oracles:** each problem was compared with an independent count on 25 random graphs of up to 10 vertices. Odd-numbered trials use random orders, so wide frontiers are covered, and every case was run with and without the prunes. The comparisons are Held–Karp for paths and cycles, the matrix-tree theorem for spanning trees, and brute force for matchings and path covers.
+- **Mod(p):** agrees with the exact count reduced mod p, both when p is given on the command line and when it is declared in the spec.
+- **G_n paths:** match the b-file for every n ≤ 35 in the suite. I also ran n = 36, 38 and 40 by hand; they match, and n = 40 takes 39 s in pure Python. I didn't run 37 or 39, so "every n ≤ 40" isn't yet checked.
+- **G_n cycles:** these agree exactly with `ham_dp_c` (`count_cycles=True`) for 30 ≤ n ≤ 41, using the same ordering. The comparison ran out of time after n = 41. For example, n = 32, 33, 34, 35 give 1, 1, 11, 57.
+- **Prunes:** both `dead_D` and `dead_C` fire on G_20, and on G_30 they reduce the total number of states.
+
+**What's new:**
+- **`parser.py`:** the parser itself, with Unicode and ASCII spellings of every operator.
+- **`resolve.py`:** checks types and names. It also checks that each cited lemma exists and that each prune's required declarations are present, and it checks each variant as applied.
+- **`lemmas.py`:** the lemma library.
+- **`pretty.py`:** the printer, with an `--ascii` option.
+- **`api.py`:** the embedded builder.
+- **`interp.py` and `prunes.py`:** engine E, plus Du's two prune tests (`dead_D`, `dead_C`).
+- **`oracles.py`:** the independent counts.
+- **`grammar.md`:** the EBNF grammar, the static checks and the event semantics.
+- **Command line:** `python -m hamiltonian.fdp check | pretty [--ascii] | run FILE --gn N [--problem ham_paths.cycles] [--mod P] [--oracle] [--stats]`.
+- **`specs/`:** `ham_paths` (with a `cycles` variant), `path_covers`, `spanning_trees` and `perfect_matchings`. `ham_paths.fdp` also contains an `impl` block, which is parsed and checked but does nothing until milestone 2.
+
+**Changes from the draft syntax, now recorded in §4 of the design note:**
+- **End of a path:** the path's end is now a `close chain` event, which fires when a block loses its last member. It is counted by a `closed` counter and only allowed at the last step. This replaces the draft's acceptance test on the number of blocks, which was awkward to state.
+- **Closing a cycle:** the `cycles` variant makes the partition non-acyclic, so a cycle closes when an edge joins two vertices already in one block. The edge rule no longer needs a `last_step` case.
+- **The dangling bound** is now just the `ends : 0..2` counter going out of range, as the design note intended.
+
+I also added a status section (§8.2a) to the design note and updated the `run` example in §10.4.
+
+**What is assumed rather than proved:**
+- **Lemma hypotheses:** the checker confirms that each cited lemma exists, but it doesn't verify the lemma's hypotheses. `check` lists each one as "assumes: …".
+- **Prune soundness:** I've argued it informally in the `prunes.py` docstring (on what condition each prune is valid). Beyond that, the only evidence is the oracle comparisons, which include runs with the prunes off.
+
+Sources:
+- [A071983
+  b-file](computer:///Users/victorsmiller/Programming/Combinatorics/hamiltonian/data/b071983.txt)
+  (G_n path counts used in the tests)
+  
+Question
+========
+Good. As far as the assumptions, can you formalize them in Lean (or
+Rocq - your choice) and produce a proof?
+
+Answer
+======
+I'll start by checking what Lean setup you already have on your machine, then decide the scope of the formalization.
+
+Now Mathlib, in chunks by top-level directory.
+
+The engine file compiles with no `sorry`. Next are the graph lemmas: reachability and acyclicity after adding one edge, and degree bookkeeping.
+
+Next is the model of the `ham_paths` spec and its `cycles` variant. Each sub-step mirrors one rule of `interp.py`: intro, edge (including `join` and the `close` event), and leave.
+
+Both prunes are now proved sound. The last pieces are the bijection between choice sequences and subgraphs `X ≤ G`, and the count theorems.
+
+Every file now compiles with no `sorry`. Next I'll add the root module, the axiom audit and the project files.
+
+I've formalized and proved the assumptions for `ham_paths` and its `cycles` variant in Lean 4 with Mathlib. That covers the lemmas `path-shape`, `cycle-shape`, `dead-D`, `dead-C`, `canon-first-occurrence`, and the two congruence lemmas. It's about 2,500 lines in a new `lean/` folder of the hamiltonian repo, with no `sorry`. The axiom audit shows only `propext`, `Classical.choice` and `Quot.sound`.
+
+I haven't built it with `lake` on your Mac: your Mac's Lean language server can't find `lake` on its PATH. I compiled every file in the Linux VM with Lean 4.36 against the Mathlib already built in `kobayashi-pw/lean`, and a clean rebuild passes. Please run `cd lean && lake exe cache get && lake build` on the Mac. The files are Lean modules (`module`, `public import`), which loading that prebuilt Mathlib in the VM required.
+
+**The headline theorem.** `FDP.Ham.ham_paths_count`: for any graph `G` on `Fin n` with `n ≥ 2`, the engine's final table on `ham_paths` has as many accepted entries as `G` has subgraphs `X` that are spanning trees with all degrees ≤ 2. "The engine" here means the spec as written: `close` only at the last step, plus both prunes. `ham_cycles_count` is the same statement for the variant, with `X` connected and 2-regular. Since `G` is arbitrary, renumbering vertices by the engine's order loses nothing.
+
+**How the pieces fit:**
+- **Table and merging:** the table of key counts is modelled as a multiset of keys. I proved that it equals the results of all runs, one run per choice of back edges, and that a prune never firing on an accepted run leaves the count unchanged.
+- **Simulation:** each sub-step (introduce, add an edge, leave) maps the datum to the one determined by the edges chosen so far, or fails exactly when an invariant breaks. At the end, acceptance holds exactly when `X` is a Hamiltonian path (or cycle).
+- **Closing only at the last step:** for a Hamiltonian path or cycle, no component is finished early, so this requirement never rejects a valid edge set.
+- **Prunes:** both are proved never to fire on a Hamiltonian path; `dead_C` also never fires on a Hamiltonian cycle.
+
+**Link to the Python side.** `python -m hamiltonian.fdp check` now prints "proved in Lean: …" for these lemma uses. It does so only while the spec text still matches what I transcribed into Lean, checked by a stored hash. A new test, `test_lean_model_fingerprints`, fails if `ham_paths.fdp` is edited. The test suite passes (93 passed, 13 skipped).
+
+**What is still not proved:**
+- **The model is a hand transcription.** `Ham/Model.lean` mirrors `interp.py` rule by rule, but nothing proves `interp.py` behaves as modelled. The oracle tests are the evidence for that.
+- **`dead_C`'s union-find** in `prunes.py` matches the Lean predicate by inspection only.
+- **Definition of Hamiltonian path.** It is "spanning tree with maximum degree ≤ 2". Its equivalence with Mathlib's `Walk.IsHamiltonian` is classical but not proved here.
+- **Other specs and lemmas.** `path_covers`, `spanning_trees` and `perfect_matchings` aren't done. Neither are `small-subsets`, `crt-bound` (which is about the C kernel) and `Mod(p)`.
+
+**One discrepancy found.** For `n = 1` the spec counts 0 paths, because the lone vertex leaves with degree 0. The oracle in `oracles.py` counts 1. The tests never use `n = 1` and the b-file starts at 15, but that's why the theorem assumes `n ≥ 2`.
+
+I added a status paragraph to `doc/frontier_dsl_design.md`. Both repos are ready for you to commit.
+
+Files are in `~/Programming/Combinatorics/hamiltonian`:
+- lean/README.md
+- lean/lakefile.toml
+- lean/lean-toolchain
+- lean/.gitignore
+- lean/FrontierDP.lean
+- lean/FrontierDP/Engine.lean
+- lean/FrontierDP/Canon.lean
+- lean/FrontierDP/Graph.lean
+- lean/FrontierDP/Axioms.lean
+- lean/FrontierDP/Ham/Model.lean
+- lean/FrontierDP/Ham/Sim.lean
+- lean/FrontierDP/Ham/Run.lean
+- lean/FrontierDP/Ham/Strict.lean
+- lean/FrontierDP/Ham/Prunes.lean
+- lean/FrontierDP/Ham/Count.lean
+- hamiltonian/fdp/lemmas.py
+- hamiltonian/fdp/__main__.py
+- tests/test_fdp.py
+- doc/frontier_dsl_design.md
+
+Question
+========
+You can find `lake` in `/Users/victorsmiller/.elan/bin` . I have new
+run data in `data/m3pro/m3pro_58-67_edge.txt` for the m3pro and
+`data/linux_data/linux_58-74_edges.txt` I'm running 68-75 on the m3pro
+now.
+
+Answer
+======
+I can't use that path directly: the Lean tool that runs on your Mac starts with its own PATH, which doesn't include `~/.elan/bin`, and my shell runs in a Linux VM. I'll mention the fix at the end. First, the new runs: I'll read both files and the timing tables they replace.
+
+All 27 counts match the b-file: 58–67 from the M3 Pro and 58–74 from Linux. Now I'll find the timing tables these runs replace.
+
+I've updated the timing tables in the paper and the engineering talk with the new runs. All 27 counts match the b-file: 58–67 on the M3 Pro and 58–74 on Linux.
+
+**Paper (`hampath_paper_full.tex`, Table 6)** now has two DP-time columns, Linux and M3 Pro. Every time is current code with the edge-count ordering. The M3 Pro cells for 68–77 are empty, waiting for the run you have going. The new Linux times replace the April-code ones:
+
+| n | Linux (s), was April code | Linux (s), now | M3 Pro (s), now |
+|---|---|---|---|
+| 61 | 699 | 46.4 | 96.9 |
+| 66 | 1858 | 147 | 459 |
+| 74 | 3449 | 309 | — |
+| 75 | 1047 | 572 | — |
+
+- **n = 75:** the table now shows 572 s, from your earlier Linux run with the edge-count ordering (`new_75_sm_new_pruned-xedge.txt`). The two earlier runs (1047 s and 963 s with other orderings) are kept in the n = 75 paragraph.
+- **n = 76, 77:** unchanged at 1036 s and 2784 s.
+- **Text above the table:** I rewrote it. It now says all values were recomputed with the current code and agree with the first computations. It also says ordering takes at most 7 s now (the text said 5–37 minutes).
+- **Laptop vs server:** the laptop matches the 64-core machine up to n = 59. The server's advantage then grows, to about 3× from n = 62 on (62–67: 3.0–3.2×).
+- **History kept:** the breakdown of where the April code's 2500 s went for n = 74 is still there, shortened.
+
+**Engineering talk:** the DP-time column on the "Sort–Merge Results" slide uses the new Linux times, and the footnote gives the April range (699–3449 s) for comparison. The slide still fits. One bullet on that slide compares sort–merge (317 s) with extendible hashing (385 s) at n = 59 on the M3 Pro. Those are old-code times, so they now look odd next to today's 17 s; I left the bullet alone.
+
+Both documents build cleanly in the VM, but that LaTeX has no `CJKutf8`, so I built a copy with the Chinese names stubbed out. Please do the real build with `make` on your Mac. I'll fill in the M3 Pro cells when 68–75 finish.
+
+**Lake:** knowing where `lake` lives doesn't help me directly. My shell runs in a Linux VM, and the Lean tool that runs on your Mac starts with its own PATH, without `~/.elan/bin`. Two ways forward:
+- **You build it:** run `cd ~/Programming/Combinatorics/hamiltonian/lean && lake exe cache get && lake build`.
+- **Let me build it:** add `/Users/victorsmiller/.elan/bin` to the PATH in the Lean server's MCP configuration in the Claude desktop app, and restart the app. Then I can run `lake build` there myself.
+
+Files are in `~/Programming/Combinatorics/hamiltonian/doc/Papers`:
+- hampath_paper_full.tex
+- engineering_hamiltonian.tex
+
+Question
+========
+The run for n=68-75 on the m3pro has finished:
+`data/m3pro/m3pro_68-75_edge.txt`
+
+Answer
+======
+All eight counts match the b-file, including H(75). I'll fill in the M3 Pro column.
+
+Table 6 in the paper now has every M3 Pro time from 58 to 75, and all eight new counts match the b-file. The paper builds without errors; that build again stubbed out the Chinese names because the VM has no `CJKutf8`.
+
+| n | Linux (s) | M3 Pro (s) | ratio |
+|---|---|---|---|
+| 68 | 158 | 474 | 3.0 |
+| 71 | 175 | 527 | 3.0 |
+| 72 | 206 | 675 | 3.3 |
+| 73 | 237 | 800 | 3.4 |
+| 74 | 309 | 1136 | 3.7 |
+| 75 | 572 | 2750 | 4.8 |
+
+Changes to the text:
+- **Range:** the laptop runs are now described as covering 58–75.
+- **Speed comparison:** the 64-core machine is about three times faster for 62 ≤ n ≤ 71, and the gap grows to 3.7 at n = 74 and 4.8 at n = 75.
+- **The n = 75 paragraph:** a new sentence says the edge-count run was repeated on the laptop (2750 s, 18 GB) with the same count. The ordering cost is the same on both machines, so this checks a second compiler and instruction set (clang on ARM rather than gcc on x86), not a second ordering.
+
+I left the engineering talk alone. Its timing slide lists Linux times only, and there's room on the right for one line: n = 75 now runs on the 18 GB laptop in 46 minutes.
+
+The file is in `~/Programming/Combinatorics/hamiltonian/doc/Papers`:
+- hampath_paper_full.tex
+
+Question
+========
+The recent logs also contain the hamiltonian cycle counts. We should
+make up a b-file for them too, and perhaps add a column to the counts
+in the paper and talks.
+
+Answer
+======
+The paper table works. Next, the counting talk's "New Values" slide.
+
+I've made the b-file for Hamiltonian cycles and added a cycles column to the paper's count table and to the counting talk.
+
+**The b-file** is `data/b071984.txt`, named for the OEIS sequence A071984 ("square loops"). It covers n = 32–75, starting where the OEIS b-file does; there are no cycles below 32.
+- **32–57:** I recomputed these in the VM, and all agree with OEIS.
+- **58–67:** from your M3 Pro logs, also agreeing with OEIS.
+- **68–75:** new values, one run each. H(75) cycles = 7,547,554,228,714,007.
+- **76 and 77 are missing** because the Linux runs didn't use `--cycles`. Adding them would mean rerunning both there with `--cycles` (the previous runs took about 17 and 46 minutes).
+
+**Paper (Table 6):** there's a new |HC(Gₙ)| column for 56–75, left blank for 76–77 with the caption saying why. A new paragraph says:
+- how the program counts cycles: at the last step, an edge that joins the two ends of the one remaining chain is counted as a cycle instead of discarded, so it costs nothing extra;
+- that the counts agree with OEIS through 67 and extend it to 75;
+- that 68–75 come from one run each.
+
+The table still fits on the page.
+
+**Counting talk:** the "New Values" slide now has the cycles column, with "–" for 76–77 and the title "New Values: Hamiltonian Paths and Cycles, n ≤ 77". The table column is wider and the right column narrower; it fits. I added a line to that talk's speaker notes.
+
+**Not changed:**
+- **Engineering talk:** its results slide already has a timing column and has no room for another.
+- **Bounds paper (`square_sum_bounds_long`):** its count appendix is generated by `long_data.py` and is about H(n) only. Adding cycles there would mean changing the generator; I can do that if you want it.
+
+I recompiled the paper and the counting talk with no errors; the Chinese names were again stubbed out in that build.
+
+Files are in `~/Programming/Combinatorics/hamiltonian`:
+- data/b071984.txt
+- doc/Papers/hampath_paper_full.tex
+- doc/Papers/counting_hamiltonian.tex
+- doc/Papers/counting_hamiltonian_notes.md
+
+Question
+========
+In `graphillion` the set of of subsets of the nodes of the graph is
+used (as far as I can tell) to represent the frontiers as a ZDD, which
+is a DAG. Minato told me that a good order to use with the ZDD was a
+minimal pathwidth order. Once you have a DAG whose nodes are valued in
+a semiring, you can evaluate the whole sum-product in a linear scan of
+the nodes in some topological order. This is essentially the same
+thing that we do with the (S,v) graph, except that we generate the
+latter dynamically. The actual graph that we're interested in consists
+of the live nodes, but those are too hard to determine precisely, so
+we content ourselves with criteria for trimming nodes that we can
+prove arent' live. My question is: how does the DAG used by
+graphillion relate to the (S,v) DAG? I am guessing that one reason for
+graphillion being much slower is that it explicitly materialize the
+whole DAG, instead of generating it dynamically, and it also pays a
+price for not having good cache performance.
+
+Answer
+======
+I'll check how `ham_graphillion.py` actually calls Graphillion, so the comparison rests on what we ran rather than on memory.
+
+Your picture is right in outline, with one correction and one finding that may explain much of the slowdown. Below, I read "(S,v) DAG" as our state graph: one layer per step, each node a stored key (frontier datum, counters). With a fixed ordering, the prefix set S is determined by the step.
+
+**What graphillion's ZDD is.** It represents a family of edge subsets, not vertex subsets. Its levels are edges, in the "universe" order, and each node has a 0-child and a 1-child for "leave this edge out / put it in". It is built top-down by frontier-based search (Kawahara et al.): a node at a given level is identified by its frontier state, the same kind of datum as our key. Afterwards the diagram is reduced, which merges nodes with identical sub-diagrams and drops nodes whose 1-child is the 0-terminal. Minato's advice fits this: with edges ordered from a vertex ordering, the frontier never has more than vertex separation + 1 vertices.
+
+**How the two DAGs relate.** `ham_graphillion.py` sorts edges by (position of later endpoint, position of earlier endpoint). That groups the edge levels into blocks, one per vertex, each holding that vertex's back edges, which are exactly what our step i chooses among.
+- **Same nodes at block boundaries.** The ZDD's nodes there are our layer i: the same frontier states, up to encoding and differences in pruning.
+- **Different inside a block.** The ZDD has one level per back edge and merges equal states after every edge. Our step walks those intermediate states depth-first, rejects bad prefixes early, and merges only at the vertex boundary. So our DAG is the unreduced ZDD with each block contracted to arcs labelled by back-edge subsets. In G_n a vertex has few back edges, so per-edge merging should gain little.
+- **Leaving.** A vertex leaving the frontier is a separate event for us; in the ZDD it happens implicitly at its last edge. The checks are the same.
+
+**The reduced ZDD is your "live nodes" graph.** For a fixed edge order, the fully reduced ZDD is the minimal DAG. Two partial edge sets share a node exactly when they have the same set of completions. All dead states collapse into the 0-terminal, and live states with identical futures merge as well, so it is even coarser than "the live nodes". Graphillion gets there only after the fact, by building the unreduced diagram and reducing it bottom-up. During construction the only pruning is whatever the spec rejects early, so it pays for the unreduced size just as we do. I haven't checked whether its Hamiltonian-path spec has anything like Du's `dead_C`/`dead_D` tests.
+
+**Why it is slower, roughly in order of my confidence:**
+
+1. **Our wrapper probably threw the ordering away.** It calls `GraphSet.set_universe(edges)` with no traversal argument. In graphillion's current source, the default traversal is 'greedy', a best-first search from the source by the number of unused incident edges. Only 'as-is' uses the order of the universe list. So the runs likely used graphillion's greedy edge order, not our BFS/pathwidth order. Caveat: we pin v2.0rc0, and I read master, so this needs checking against the pinned version.
+2. **It materializes every level.** The ZDD keeps every level's nodes, about one level per edge of G_n, because it supports later set operations and sampling. We keep two layers. For counting alone that storage is pure overhead. The count itself, a sum over the stored DAG in topological order, is cheap next to construction.
+3. **Cache behaviour.** Building level by level through a unique table is random-access hashing, the pattern we moved away from with sort–merge. I'd call this a plausible contributor, not a measured one.
+4. **A different spec.** `is_hamilton` never reaches C++ as such: with no terminals it builds a degree distribution of {1: 2, 2: any} and calls `degree_distribution_graphs`. Its state therefore differs somewhat from our chain partition plus ends counter.
+
+**A cheap experiment to separate these.** Rerun graphillion for n ≈
+45–56 with `traversal='as-is'` and our sorted edge list, then compare
+its time and node counts with our per-step state counts under the same
+ordering. If the default ordering is the main culprit, the gap should
+shrink sharply; whatever remains measures materialization and
+hashing. I can set that up if you'd like.
+
+Question
+========
+Set that up.
+
+Answer
+======
+I'll first check whether graphillion can be installed in the Linux VM, so the comparison can run there.
+
+The build takes longer than one shell call allows, so I'll compile it incrementally from a local clone.
+
+The script works: all three methods agree on every count from 30 to 36. With greedy traversal graphillion's frontier is already up to twice as wide by n = 35 (12 against 6). Next, larger n.
+
+I've set up the comparison and run it in the Linux VM for n = 30–55. The script is `hamiltonian/claude/graphillion_compare.py`. Every completed run gave the same count from all methods, and the leftover-ordering hypothesis is confirmed. Graphillion's default traversal (`'greedy'`) reorders the edges even in the pinned v2.0rc0, so our old wrapper never used the pathwidth order.
+
+Each n gets one vertex ordering: kobayashi-pw minimising the edge-count cost, or best BFS with `--ordering bfs`. Three methods then run on it, each in its own process with a time limit:
+- **ours:** the sort–merge frontier DP.
+- **as-is:** graphillion, with our edge list passed with `traversal='as-is'`.
+- **greedy:** the same list with graphillion's default traversal.
+
+For graphillion "size" is the node count of the final (reduced) ZDD. For us it is the peak and the total number of stored states across all steps. Times and memory below are from the VM run (4 cores, 3.9 GB RAM):
+
+| n | ours (s) | as-is (s) | greedy (s) | ours (MB) | as-is (MB) | ZDD nodes | our peak | our total |
+|---|---|---|---|---|---|---|---|---|
+| 40 | 0.5 | 0.2 | 1.6 | 35 | 34 | 11,007 | 1,666 | 21,704 |
+| 44 | 0.9 | 1.6 | >40 | 54 | 103 | 155,367 | 28,341 | 245,326 |
+| 48 | 3.8 | 5.8 | — | 45 | 298 | 322,028 | 37,487 | 382,700 |
+| 52 | 3.1 | 10.6 | — | 38 | 360 | 544,192 | 52,908 | 554,262 |
+| 54 | 4.1 | 23.2 | — | 43 | 775 | 1,426,799 | 92,428 | 1,324,469 |
+| 55 | 6.4 | >150 | — | 68 | — | — | 355,515 | 3,330,943 |
+
+- **Ordering is the first-order effect.** Greedy widens the frontier from 10 to 13 by n = 42, and it is already 6–10× slower than as-is by n = 41. At n = 44 it took over 40 s against 1.6 s for as-is.
+- **With the same order, the stored ZDD is about the sum of all our layers.** Its node count is 0.85–1.08 times our total stored states. We only ever hold about the peak layer, which is 7–14% of the total. That fits graphillion's memory growing to 18 times ours at n = 54 while ours stays flat.
+- **The time gap widens with n:** 1.5× at n = 48, 3.4× at 52, 5.6× at 54. At n = 55 as-is ran past 150 s against 6.4 s for us.
+
+**Caveats:**
+- **Threads.** Our DP used 4 threads; I haven't checked whether graphillion's `paths` is multi-threaded.
+- **Fixed overhead.** Our small-n times include about 0.3 s of library loading, which is why graphillion wins below n ≈ 42.
+- **The n = 55 timeout** may come partly from the VM's 3.9 GB of RAM, since graphillion's memory roughly doubles per step in n.
+- **Construction peak.** The ZDD count is the reduced result. The unreduced diagram graphillion holds while building it is not measured.
+
+To separate threading and memory from the representation itself, run it on the M3 Pro, where graphillion from `uv sync` is the same v2.0rc0:
+```
+uv run python -m hamiltonian.claude.graphillion_compare 45 60 --methods ours as-is --timeout 3600 --csv data/m3pro/graphillion_compare.csv
+```
+
+I also changed `ham_graphillion.py` to pass `traversal='as-is'`, so the old wrapper now uses the order it computes. Graphillion is built only in the VM, under `~/gln`, outside your repo.
+
+Files are in `~/Programming/Combinatorics/hamiltonian`:
+- hamiltonian/claude/graphillion_compare.py
+- hamiltonian/claude/ham_graphillion.py
+- data/graphillion_compare_vm.csv
