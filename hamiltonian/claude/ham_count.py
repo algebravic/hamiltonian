@@ -399,6 +399,10 @@ def parse_args():
                         "can no longer become a Hamiltonian path; report keeps them and "
                         "prints the number of dead states per step (diagnostic, slower "
                         "than none); none turns it off.  The count is the same.")
+    p.add_argument("--sm-kernel", choices=["fast", "ref"], default="fast",
+                   help="(sort-merge) Key primitives: fast (default; bit-parallel, "
+                        "doc/fast_transition_design.md) or ref (the original loops).  "
+                        "Results are identical; ref is kept for checking.")
     p.add_argument("--no-dangling-check", action="store_true",
                    help="Keep states with more than two dangling chain ends (ends of the "
                         "Hamiltonian path) instead of discarding them at elimination "
@@ -705,6 +709,7 @@ def _run_one(label, n_vertices, G, adj, args, use_pw):
             prune=getattr(args, 'prune', 'drop'),
             worker_cap=getattr(args, 'worker_cap', 'auto'),
             dangling_check=not getattr(args, 'no_dangling_check', False),
+            kernel=getattr(args, 'sm_kernel', 'fast'),
             crt_snap_bytes=(None if getattr(args, 'crt_snap_gb', None) is None
                             else int(args.crt_snap_gb * (1 << 30))),
         )

@@ -171,8 +171,16 @@ _REAL_MAC = re.compile(r"^\s*([\d.]+) real\b", re.M)
 _RSS_MAC = re.compile(r"^\s*(\d+)\s+maximum resident set size", re.M)
 _REAL_LNX = re.compile(r"Elapsed \(wall clock\) time.*?: (?:(\d+):)?(\d+):([\d.]+)")
 _RSS_LNX = re.compile(r"Maximum resident set size \(kbytes\): (\d+)")
+_FOOT_MAC = re.compile(r"^\s*(\d+)\s+peak memory footprint", re.M)
 _CPU_MAC = re.compile(r"^\s*[\d.]+ real\s+([\d.]+) user\s+([\d.]+) sys", re.M)
 _CPU_LNX = re.compile(r"User time \(seconds\): ([\d.]+)\s+System time \(seconds\): ([\d.]+)")
+
+
+def parse_footprint(text: str) -> float | None:
+    """macOS peak memory footprint (GB): unlike the maximum resident set size
+    it includes pages macOS has compressed, so it shows memory pressure."""
+    m = _FOOT_MAC.search(text)
+    return int(m.group(1)) / 2 ** 30 if m else None
 
 
 def parse_cpu(text: str) -> float | None:
@@ -220,6 +228,7 @@ def parse_eplus(out_text: str, err_text: str) -> dict:
             "maxmemptr": int(st.group(1)) if st else None,
             "maxwtptr": int(st.group(3)) if st else None,
             "wall_s": wall, "rss_gb": rss, "cpu_s": parse_cpu(err_text),
+            "footprint_gb": parse_footprint(err_text),
             "error": next((l for l in err_text.splitlines()
                            if l.startswith(("Oops", "Sorry", "Overflow", "I can't"))), None)}
 
@@ -254,6 +263,7 @@ def cmd_parse(a) -> int:
         S = e["steps"]
         rows.append({"n": n, "method": f"E+ {r['order_name']}", "frontier": r["eplus_q_max"],
                      "time_s": e["wall_s"], "cpu_s": e["cpu_s"], "rss_gb": e["rss_gb"],
+                     "footprint_gb": e["footprint_gb"],
                      "peak": max((v.get("classes", 0) for v in S.values()), default=None),
                      "total": sum(v.get("classes", 0) for v in S.values()),
                      "contribs": sum(v.get("contribs", 0) for v in S.values()),
@@ -307,7 +317,7 @@ def _f(v):
 
 
 def write_report(rows, eplus, ours, man, out: Path):
-    cols = ["n", "method", "frontier", "time_s", "cpu_s", "rss_gb", "peak", "total", "contribs",
+    cols = ["n", "method", "frontier", "time_s", "cpu_s", "rss_gb", "footprint_gb", "peak", "total", "contribs",
             "ns_per_contrib", "count", "ok", "note"]
     for r in rows:
         t = r.get("dp_s") or r.get("time_s")      # ours: DP time, without the ordering
@@ -318,6 +328,8 @@ def write_report(rows, eplus, ours, man, out: Path):
     md += ["", "frontier: largest E+ frontier including n+1, or our largest fs.",
            "time_s: wall time from /usr/bin/time (E+ includes reading the graph; ours "
            "includes computing the ordering, see dp_s in the CSV).",
+           "footprint_gb: macOS peak memory footprint, E+ only (it includes compressed pages; "
+           "for ours /usr/bin/time reports the footprint of the wrong process, so it is omitted).",
            "cpu_s: user + sys CPU from /usr/bin/time (all threads; robust to other load).",
            "contribs: E+ contributions; ours: contributions written after pruning (edges=)."]
     (out / "eplus_summary.md").write_text("\n".join(md) + "\n")

@@ -660,6 +660,9 @@ def _get_lib():
         void sm_set_spill_dir(const char *dir);
         void sm_set_prune_mode(int m);
         void sm_set_dangling_check(int on);
+        void sm_set_kernel(int fast);
+        int  sm_kernel_selftest(int max_fs, int max_lab, uint64_t seed, uint64_t n_random,
+                                uint64_t *checked);
         uint64_t skey_pack_test(uint64_t lo, uint64_t hi);
         void skey_unpack_test(uint64_t s, uint64_t *lo, uint64_t *hi);
         void sm_set_cap_policy(int automatic, uint64_t cap_min, uint64_t max_runs);
@@ -1033,6 +1036,7 @@ def count_hamiltonian_paths_sm(n: int, order: list, adj: dict,
                                 prune: str = "drop",
                                 worker_cap: str = "auto",
                                 dangling_check: bool = True,
+                                kernel: str = "fast",
                                 _word_bits: int = 64,
                                 **kwargs):
     """Count undirected Hamiltonian paths in G_n via the sort-merge frontier DP.
@@ -1078,6 +1082,9 @@ def count_hamiltonian_paths_sm(n: int, order: list, adj: dict,
                      budget, between SM_WORKER_CAP_MIN and SM_WORKER_CAP
                      (doc/worker_cap_design.md); "fixed" always uses
                      SM_WORKER_CAP.  The count is the same either way.
+    kernel         : "fast" (default) uses the bit-parallel key primitives
+                     (doc/fast_transition_design.md); "ref" the original loops.
+                     Identical results; key17 builds always use "ref" code.
     _word_bits     : test hook only: emulate 2^b-bit counts (b < 64) so that
                      wraps and the CRT path can be exercised at small n.
     """
@@ -1145,6 +1152,12 @@ def count_hamiltonian_paths_sm(n: int, order: list, adj: dict,
         if prune != "none":
             print(f"# prune={prune} ignored: the {_C_VARIANT} variant has no pruning",
                   file=sys.stderr)
+    if kernel not in ("fast", "ref"):
+        raise ValueError(f"kernel must be 'fast' or 'ref', not {kernel!r}")
+    try:
+        lib.sm_set_kernel(int(kernel == "fast"))
+    except AttributeError:               # legacy15 variant: reference kernel only
+        kernel = "ref"
     if worker_cap not in ("auto", "fixed"):
         raise ValueError(f"worker_cap must be 'auto' or 'fixed', not {worker_cap!r}")
     try:
@@ -1152,7 +1165,7 @@ def count_hamiltonian_paths_sm(n: int, order: list, adj: dict,
     except AttributeError:               # legacy15 variant: fixed buffers only
         pass
     if verbose or instrument:
-        print(f"# sort-merge: variant={_C_VARIANT} prune={prune} worker_cap={worker_cap} "
+        print(f"# sort-merge: variant={_C_VARIANT} prune={prune} kernel={kernel} worker_cap={worker_cap} "
               f"dangling_check={'on' if dangling_check else 'off'}", file=sys.stderr)
 
     def _run(modulus=0, crt=()):

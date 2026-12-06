@@ -6100,3 +6100,485 @@ On 58 GB of virtual memory: that figure is reservations, not memory in use. Resi
 The file is in `~/Programming/Combinatorics/hamiltonian`:
 - hamiltonian/claude/graphillion_compare.py
 
+Question
+========
+We should also add this to the bibliography:
+`/Users/victorsmiller/Mathematics/Files/knuth/Fascicles/fasc8a.ps`
+It's also available at `https://cs.stanford.edu/~knuth/fasc8a.ps`
+especially the section on dynamic enumeration starting at page 21. We
+should compare that algorithm with ours.
+
+Answer
+======
+I'll get the fascicle into the VM and convert it to text, first by trying the Stanford URL.
+
+Algorithm E has no pruning of hopeless classes: a class is dropped only when a transition fails. Next I'll check the bibliography and the paper's related-work paragraph.
+
+I've added Knuth's draft to the bibliography and a paragraph to the paper comparing his Algorithm E (and E+) with our DP. It's essentially the same method, organized from the other side of the cut. The real differences are engineering and pruning, plus one capability we don't have.
+
+**What Algorithm E does (pp. 21–29).**
+- **Step.** Vertices are processed in the order 1, …, n. At step m, Algorithm E decides all of vertex m's edges to later vertices at once, giving m 0, 1 or 2 new edges.
+- **Frontier.** The frontier is the set of later vertices with an earlier neighbour, plus vertex m + 1.
+- **States.** A state ("m-class") is named by a marked involution. Each frontier vertex is inner, bare, or an outer end paired with its mate, with labels numbered by first occurrence.
+- **Classes.** Each class's weight is the number of partial edge sets it stands for.
+- **Cycles.** These are counted when they close.
+
+**How it relates to ours.**
+- **Frontier side.** Ours is the dual formulation, the one Knuth attributes to Pettersson. We keep the processed vertices that still have unprocessed neighbours, and choose edges when their later endpoint arrives.
+- **Width.** For an ordering σ, Algorithm E's frontier is exactly our frontier for σ reversed. So the best achievable width is the pathwidth in both cases, and our kobayashi-pw orderings would serve Algorithm E if reversed.
+- **States.** Knuth's class names carry the same information as our datum: degree 0/1/2 plus the pairing of chain ends, canonically labelled. The `canon-first-occurrence` lemma we proved in Lean is the fact his naming relies on.
+
+**Differences:**
+
+1. **Every prefix at once.** Algorithm E counts the cycles of every induced subgraph G|{1..m} in one run. E+ counts paths by adding a vertex ∞ adjacent to everything, which puts one extra vertex in every frontier. For square-sum graphs G|{1..m} = G_m, so E+ in the natural order would give every H(m) up to n in one run. That doesn't help us: at n = 77 the natural order has frontier width about 60, against pathwidth 16. We handle path ends inside the state rather than with an extra vertex, which matters when keys are tight (16–17 slots).
+2. **Storage.** Algorithm E keeps each step's classes in a trie with bignum weights, and its exercises compress the old trie to a few bits per node. Reading the old trie is in lexicographic order, but inserting into the new one is pointer-chasing. We sort and merge packed 64-bit keys with 64-bit counts plus CRT recovery, with streaming runs, spill to disk, and threads.
+3. **Pruning.** Algorithm E drops a class only when a transition fails. It has nothing like Du's connectivity and forced-end tests, which cut our state count 4.4× at n = 61.
+
+For scale, Knuth's 8×32 closed knight's tours had frontiers of 16–17 vertices, at most 8.3·10⁸ classes per step, and 128 GB per trie. The open tours took 33 days on a 2 TB machine. Our n = 76 run had a width-15 ordering (16 slots during a step), a peak of 1.27·10⁹ states, and took about 17 minutes on the 64-core machine.
+
+The paper builds without warnings. The Chinese names were again stubbed out because the VM has no `CJKutf8`.
+
+His historical notes credit Yi Yang and Zhao Hui Du (2011) with essentially Algorithm E for knight's tours. That's the same Du whose pruning we use, so we may want to cite that work too, if you can track down the reference.
+
+Files are in `~/Programming/Combinatorics/hamiltonian/doc/Papers`:
+- square_sum.bib
+- hampath_paper_full.tex
+
+Question
+========
+Good. It's interesting that he doesn't know about the pruning from
+Zhao Hui Du. I got an answer from my email to him which sent the
+annotated `path4.cpp`. He said that there's nothing else written down,
+and that he needed help from AI to understand his own code. Did the
+n=77 run have pathwidth 16 - which is the same as the 8xn knight's
+graphs?
+
+Answer
+======
+Yes. The n = 77 run had pathwidth exactly 16: kobayashi-pw reported `pw=16`, and kobayashi-pw computes the exact optimum. That matches the 8×n knight graphs in Knuth's draft, including the extra slot during a step:
+
+| | Knuth, 8×32 knight graph | us, G₇₇ |
+|---|---|---|
+| Width | frontier at most 16 (column-by-column order) | pathwidth 16 |
+| During a step | extended frontier ("frontier + 1"): 16 or 17 vertices | 17 slots, hence the `key17` variant |
+| Time at the maximum width | about 230 of 256 steps at 16 or 17 | 4 of 77 steps at 16 (23 at 15, 16 at 14) |
+| Largest table | 8.3·10⁸ classes (cycles); about 8.6× larger tries for open tours | 3.64·10⁹ states, at step 37 |
+| Run | cycles: 66.5 teramems, 128 GB per trie; open tours: 33 days on 2 TB | 46 minutes, 64 cores |
+
+Two caveats on comparing them:
+- **Is 16 the knight graph's pathwidth?** For the knight graph, 16 is the width of his column-by-column order, and I don't know whether it is the true pathwidth. It's plausible for long boards: a knight jumps up to two columns, so cutting the board needs about two full columns, which is 16 vertices. I haven't proved it.
+- **The workloads differ.** His graph sits at width 16–17 for nearly the whole run, while G₇₇ touches 16 only briefly. So the table shows two width-16 computations, not a speed comparison.
+
+That suggests a good benchmark. Open 8×n knight's tours are Hamiltonian paths, which is exactly what our engine counts. Running it on the 8×n knight graph would show directly what Du's pruning and sort–merge buy against Algorithm E+. We'd use kobayashi-pw's ordering, or simply his column order reversed. The 8×8 count, 9,795,914,085,489,952, is a check value. 8×32 is probably out of reach without a lot of spilling to disk, but a range like 8×10 to 8×16 would already be informative. I can set that up if you'd like.
+
+Du's reply is worth a footnote. The pruning lives only in his code, so
+the paper and the annotated `path4.cpp` are effectively its written
+record. Knuth may want to know about it for the fascicle, since he
+asks readers to report omissions.
+
+Question
+========
+Knuth gave a lecture last night, which I watched. He said that he's
+putting a moratorium on reports for TAOCP since he's being overwhelmed
+with those produced by AI. I'm hoping to give at least one of these
+talks at the Stanford CS department, and that the topic will lure
+Knuth to attend. I'm running the 8x8 knight's tour now (and
+kobayashi-pw report pw=16).
+
+Answer
+======
+A talk is a much better way to reach him than a report, given the moratorium, and the knight's-tour comparison would make a strong hook: same problem class, same width, plus pruning he doesn't have.
+
+One correction to what I told you, prompted by your pw = 16. I said Knuth's column-by-column order has frontier at most 16 and that the 17 was only the "+1 during a step". That's wrong. His listed frontier for m = 10 (written F̂₁₀ in the fascicle) has 17 vertices, and its first vertex (21) is already adjacent to an earlier vertex (00). So even his plain frontier reaches 17, and his order has width 17.
+
+Your kobayashi-pw result then gives a clean statement:
+- **Lower bound:** pathwidth can't go up when you pass to a subgraph, and every 8×n board with n ≥ 8 contains the 8×8 knight graph. So pw(8×n) ≥ 16.
+- **Knuth's order:** his column order achieves 17.
+- **What's open:** whether 16 is achievable for long boards. kobayashi-pw on 8×10, 8×12 and so on would settle it quickly.
+
+If 16 holds, our DP on 8×n runs one width lower than Algorithm E+. That's roughly a factor of 3–4 in the bound on the number of states, before Du's pruning. That is worth showing him.
+
+For your 8×8 run, the open-tour count to check against is
+9,795,914,085,489,952 (Chernov–Stertenbrink, confirmed by Knuth's
+E+). Send me the log when it finishes and I'll put the numbers next to
+his.
+
+Question
+========
+It would be useful to have a utility that would take as input the
+verbose output of a run and produce informative graphs which could
+include the saving from pruning.
+
+Answer
+======
+I'll look at what a verbose log contains, in particular the `[prune]` lines, before deciding what the plots can show.
+
+The older n = 61 logs were run with `--instrument` but without
+`--verbose`, so they have no per-step lines. I'll make the parser fall
+back to the `[inst]` blocks in that case.
+
+Question
+========
+It would also be good to be able to handle the `--instrument` output
+in an informative graph, which could illustrate the effectiveness of
+using a hash function to even out the work.
+
+Answer
+======
+I've extended `run_plots` to plot the `--instrument` output, including per-worker load balance. One limit up front: the logs show how evenly the work ended up spread, but they cannot show what the hash buys, because there is no run without it to compare against. The new parser test passes, and I ran it on the full M3 Pro 68–75 and Linux 58–74 logs.
+
+```
+uv run python -m hamiltonian.claude.run_plots LOG... --out DIR [--heavy SEC] [--no-balance] [--format pdf]
+```
+
+**What the hash does in the code.** Worker *i* sweeps a fixed contiguous slice of the input table, and the table comes out of the previous merge sorted by `eh_hash(key)` (fmix64). Introduce changes keys in place without reordering them. So each slice is, in effect, a random sample of the states, rather than a block of similar frontier patterns with similar fan-out and prune rates. The work-stealing queue in `ham_dp_c.c` (`SMWorkQueue`, `sm_wq_claim`) is never used, so the hash is the only thing balancing the sweep.
+
+**New figure, `<run>_balance`, four panels:**
+- **Time per step:** the mean worker time, with the extra time the slowest worker took stacked on top as time lost to imbalance.
+- **Max/mean per step:** separately for compute, for flush (sorting the runs), and for both together. A dashed line shows the imbalance the data alone would cause if the slices really were random samples. It is an estimate from a simple model, not a proof: each state's output count is between 0 and 2^n_back, which caps how much slices can differ.
+- **Heat map:** each worker's time divided by the step mean, for steps with a mean of at least `--heavy` seconds.
+- **Per-worker averages over those steps:** if the same workers are slow at every step, the cause is the machine; if not, it varies from step to step.
+
+`across_n` has a fourth panel, the share of DP time lost to imbalance. `summary.md` has new columns `workers`, `imbalance_loss_s` and `sweep_eff`. I also fixed the half-integer n ticks.
+
+**Results:**
+- **M3 Pro, 6 workers:** almost perfect balance. At n=75, 36 s of 2750 s is lost (98.2% efficiency); for n=68–74 it is 1–3 s.
+- **Linux, 64 workers:** a real loss.
+  - About 81% efficiency.
+  - From n=62 on, 14–15% of DP time is lost (n=74: 44 s of 309 s).
+  - At n=74, compute max/mean is about 1.25 and flush max/mean about 1.5–2.8.
+  - The data-only estimate is about 1.00, and the step-to-step correlation is 0.05.
+  - So random slices of 3M+ states should be almost perfectly even, and the slow workers change from step to step. That points to machine effects, such as hyperthreads sharing a core or memory-bandwidth contention in the radix sort, rather than to uneven data.
+  - There is also a weak drift: higher-numbered workers tend to be a little faster. I can't explain it from the log.
+
+**To actually show the hash's effect,** I propose two small C additions under `--instrument`, written up in `doc/run_plots_design.md`. I haven't made either change.
+1. Print each worker's output count and pruned count. The last three fields of the worker line are always 0 under the A1 merge, so they can be replaced. This would separate uneven data from uneven machine.
+2. Simulate the no-hash case from the 65,536-state sample the cap predictor already takes. Sort it by raw key, cut it into P slices, and print the max/mean fan-out next to the same figure for hash order. The cost is negligible, and the sampling noise is about 3%.
+
+Shall I implement them?
+
+**Files:**
+- `hamiltonian/claude/run_plots.py` (extended)
+- `tests/test_run_plots.py` (new)
+- `doc/run_plots_design.md` (new load-balance section)
+
+Sample figures are in `_to_delete/rp/` in your hamiltonian repo. Both
+repos are ready for you to commit.
+
+Question
+========
+Yes, implement them
+
+The code for Knuth's algorithm "E+" is in the file
+`/Users/victorsmiller/Mathematics/Files/knuth/Programs/dynahamp.w`
+. It requires the Stanford Graph Base. I should make a comparison with
+it. And the talk that I intend to give at Stanford should be a little
+different than the two previous talks that we outlined. In particular
+it should compare things to E+, mention the pathwidth optimizations
+based on kobayashi, especially the ability to optimize over all
+minimal pathwidth orderings, and then emphasize the engineering
+aspects as it relates to cache performance.
+
+
+Answer
+======
+Meanwhile, the design note for the E+ comparison and the Stanford talk outline.
+
+Now test gen/script/parse with a synthetic E+ output.
+
+Both diagnostics are in the C code and work. Without the hash, the busiest worker would have had 1.1–1.7× its share of the work; with it, 1.04–1.08, which is just sampling noise. For Knuth's E+ I've written the comparison tool and a talk outline, but the E+ runs themselves have to be done on your Mac.
+
+**The two C additions (`ham_dp_c.c`)**
+- **Per-worker counts:** each worker line now ends with `out=… pruned=…`, the outputs it wrote and the ones it dropped as dead. The old fields are kept, so older logs and parsers still work.
+- **Simulated no-hash split:** with `--instrument`, each step prints `[inst] shard_sim: … out_key= out_hash= gen_key= gen_hash=`. It reuses the 65,536 states the buffer-size estimate already samples and compares cutting them into P slices by raw key and by hash. The extra cost is one sort of that sample per step.
+- **Check, n = 52 with 64 threads on the VM:** the path count matches b071983.
+  - On the heavy steps, the max/mean of outputs per worker is 1.1–1.7 in raw-key order and 1.04–1.08 in hash order.
+  - The actual workers match the hash-order figure.
+  - So the hash does even out the data. The 19% loss we saw on the 64-thread Linux runs must come from the machine, not the work split.
+- **Tests:** `test_dp_correctness`, `test_sm_merge`, `test_worker_cap` and `test_sm_crt` pass.
+
+`run_plots` now reads both new lines. The balance figure has a third column: outputs per worker in raw-key order, in hash order, and for the actual workers, plus a scatter of worker time against worker outputs. `summary.md` gains `sim_out_key` and `sim_out_hash`.
+
+**E+ comparison (`hamiltonian/claude/eplus_compare.py`, design in `doc/eplus_compare_design.md`)**
+- **E+ is our DP run backwards.** E+ keeps the unprocessed vertices next to processed ones; we keep the processed vertices with unprocessed neighbours. Under the reversed ordering these are the same sets, so the best ordering for E+ is the reverse of our kobayashi-pw ordering, with largest frontier pw + 1 (the +1 is Knuth's extra vertex). I checked this at n = 30–60, and a new test (`tests/test_eplus_compare.py`) checks the duality and the output parser.
+- **The natural order 1..n doesn't scale for E+.** It gives the counts for every smaller n in one run, but its frontier grows linearly: 20 at n = 30, 28 at n = 40, 46 at n = 60. So that feature is usable only up to about n = 30.
+- **E+ has fixed table sizes.** About 24 GB of trie pointers and room for 10⁹ classes are allocated up front, which may cap n unless you recompile with larger constants.
+
+**Running it on the Mac**
+1. Build `makegraph` from `makegraph.w`; your Programs folder has only the source. The VM has no Stanford GraphBase, and I didn't build it from a downloaded copy.
+2. Generate the inputs and the run script:
+```
+uv run python -m hamiltonian.claude.eplus_compare gen 40 56 --out eplus_runs --base-yaml config/m3pro.yaml
+uv run python -m hamiltonian.claude.eplus_compare script eplus_runs \
+    --dynahamp ~/Mathematics/Files/knuth/Programs/dynahamp \
+    --makegraph ~/Mathematics/Files/knuth/Programs/makegraph
+sh eplus_runs/run_eplus.sh
+uv run python -m hamiltonian.claude.eplus_compare parse eplus_runs
+```
+For each n the script runs E+ with the reversed ordering, plus ours with no pruning on 1 thread, pruning on 1 thread, and pruning on all threads, all under `/usr/bin/time`. You can rerun it; runs that finished are skipped. `parse` checks every count against b071983 and writes a summary, a CSV and plots. Adding `--orders rkpw natural` to `gen` also runs the natural order for n ≤ 30.
+
+**Stanford talk (`doc/Papers/stanford_talk_outline.md`)** has an outline for review, with time and main message per part. The structure:
+1. The problem in E+'s own terms, with the backwards-run result.
+2. Zhao Hui Du (杜朝晖)'s pruning, which E+ doesn't have.
+3. Orderings, in depth: why the natural order fails, then the Kobayashi DAG and the secondary-cost optimisation. I kept the caveat that the DAG is a strict subset of all optimal orderings (it costs 0.3–1.7% at small n), so it optimises over a very large family of them rather than all.
+4. The longest part, engineering organised around the cache: E+ does a trie lookup per contribution, which is a chain of pointer loads; ours streams through radix sorts and merges sized to L1/L2; then the hash and load-balance results.
+5. Correctness: the Lean proof and the CRT checks.
+6. Results and open problems.
+
+The headline slide would be nanoseconds per contribution for E+ against ours, which needs your runs. Shall I write the Beamer file once you're happy with the outline?
+
+Both repos are ready for you to commit.
+
+Question
+========
+The results were run on the m3 (not the m3pro) and are in
+`eplus_runs`. So it looks like E+ did better up through n=56, but
+perhaps our gain will come at bigger n. One notable thing is that it
+used a lot less memory.
+
+Answer
+======
+Your numbers check out: E+ is faster at every n from 40 to 56. But these graphs are too small to test the cache argument, and the gap comes from two other sources. One of them is a real problem in our code that also costs us at n = 75.
+
+All 68 counts match b071983. I added a `cpu_s` column (user + sys CPU) to the summary. Wall time is unreliable in these runs: for E+ at n = 56 it was 11.05 s against 7.37 s of CPU, which suggests something else was running on the M3. The comparison below uses CPU time.
+
+| n | E+ | ours, prune none, 1 thread | ours, prune drop, 1 thread | contributions (E+ / ours drop) |
+|---|---|---|---|---|
+| 52 | 0.72 s | 2.66 s | 2.78 s | 1.2 M / 1.1 M |
+| 56 | 7.37 s | 9.81 s | 12.29 s | 15.0 M / 14.1 M |
+
+**Why E+ wins here**
+
+1. **Start-up cost.** Our run starts Python, loads the C library and computes the ordering, which is about 1.1 s of CPU before the DP starts. At n = 40 the DP itself takes 0.28 s.
+2. **Our per-contribution cost is high.** Both programs spend roughly 500 ns per contribution: E+ about 490 ns, ours 450–800 ns. I measured ours in isolation with a small benchmark in the VM, on random keys:
+   - `canon()` (key relabelling) takes about 59 ns per call, and `dangling_ends()` about 56 ns. These are loops over the 16 key slots whose branches the CPU mispredicts on varied keys.
+   - Each contribution that survives calls them about 4–6 times, so these two routines alone account for roughly 300 ns.
+   - This is not specific to small n. At n = 75 on the M3 Pro, compute is about 516 ns per contribution, about 65% of the step time (step 44: compute 214 s, merge 93 s, flush 10 s). So at scale our dominant cost is this arithmetic, not memory traffic.
+3. **The tables fit in cache.** At n = 56, E+'s largest table holds 410k classes in about 13 MB, which is within the M3's on-chip caches. Pointer-chasing in a trie only becomes expensive once the trie spills out of cache. We need E+ runs at n ≈ 58–62 to see whether a crossover exists.
+4. **Pruning costs more than it saves at these sizes.** Without pruning we use less CPU than with it (9.8 s vs 12.3 s at n = 56). At n = 61 pruning made the run 4.2× faster.
+
+**Memory.** At these sizes both runs are tiny (50–100 MB), and ours is mostly the Python interpreter. Structurally, though, you're right that E+ is leaner:
+- E+ adds each contribution into its trie as it goes, so memory grows with the number of distinct classes: about 31 bytes per class at n = 56. It also compresses the previous step's trie to a few bits per pointer.
+- We keep every contribution (16 bytes each, roughly twice the number of states) until the sort and merge, plus the input table.
+- That is the price of turning random lookups into sequential passes, which we pay back by spilling to SSD.
+- Against that, E+ has no pruning. At n = 75 it would need several times more classes than our 0.9 billion states, beyond its built-in limit of 10⁹ classes.
+
+This deserves an honest slide in the talk.
+
+**What I'd do next**
+1. **Larger E+ runs:** n = 57–62 on an otherwise idle machine. Regenerate with `--base-yaml config/m3.yaml`; this run used the M3 Pro settings, so the "all threads" run used 4 threads.
+2. **A faster transition step**, which is the biggest win for the production runs too:
+   - versions of `canon` and `dangling_ends` that avoid data-dependent branches;
+   - relabelling once per contribution instead of after every edge and elimination;
+   - sharing the first edge's work between the one-edge and two-edge choices.
+
+   My guess is a few times faster on compute, but that is not yet measured. As usual, I'd write the design note first.
+
+Shall I start on the faster transition step?
+
+Question
+========
+So the number of states is roughly comparable though I noticed that E+
+still had slightly fewer states than even the pruned run. So does E+
+have another idea that we haven't used?
+
+Answer
+======
+E+ has no extra pruning idea. It does the same frontier DP but enumerates the other side of each cut, and on these graphs that side is sometimes smaller. It also isn't uniformly ahead: against our pruned run it has more states for n = 40–54, and fewer only at n = 55 and 56.
+
+**Total states over all steps**
+
+| n | E+ | ours, no pruning | ours, pruning | E+ / ours (no pruning) | E+ / ours (pruning) |
+|---|---|---|---|---|---|
+| 40 | 37k | 35k | 22k | 1.06 | 1.71 |
+| 46 | 423k | 356k | 266k | 1.19 | 1.59 |
+| 52 | 556k | 688k | 554k | 0.81 | 1.00 |
+| 54 | 1.67M | 1.60M | 1.32M | 1.04 | 1.26 |
+| 55 | 2.73M | 4.05M | 3.33M | 0.67 | 0.82 |
+| 56 | 6.55M | 8.67M | 6.78M | 0.76 | 0.97 |
+
+The fair comparison is with our unpruned run, since E+ has no pruning. There the ratio ranges from 0.67 to 1.19.
+
+**Where the difference comes from.** Take a cut of our ordering π into the processed vertices P and the rest Q. Our frontier is the set of vertices in P that have a neighbour in Q. E+ run on the reverse ordering reaches the same cut from the other end, and its frontier is that same set of vertices. The two programs therefore pass through the same sequence of separators, but:
+- a state of ours records how a partial solution on P meets the separator;
+- a class of E+ records how a partial solution on Q, together with the edges crossing the cut, meets it.
+
+The number of distinct states at a cut depends on which side has been built up. At n = 56 the step-by-step profiles mirror each other:
+- **Early cuts (P small):** we have 1 to 44k states while E+ has 6 to 119k.
+- **Late cuts (Q small):** we have up to 617k while E+ has 235k down to 1.
+
+Whoever reaches the bulky part of the graph later comes out ahead. With this ordering, E+ is ahead for most n ≥ 47 (10–33% unpruned).
+
+**What we could take from this**
+1. **Treat direction as part of the ordering choice.** Our ordering cost optimises only our own direction. Implementing the E+ formulation (each vertex's edges are all decided when it is processed) in our engine, with Du's pruning, would let us run whichever direction the cost model predicts is cheaper, and optimise the ordering for that direction. At n = 55 the unpruned gap is 1.5×. With pruning in both, the gain is unknown until measured.
+2. **Meet in the middle.** Run forward to some cut, run E+-style backward to the same cut, and join by counting compatible pairs of states. Computed from these logs, the best cut gives 15–25% fewer states than the better of the two directions, and sometimes halves the peak (n = 56: 311k against 410k). The cost of the join is not included, so as a speed-up it is marginal.
+
+   The join has another use: a forward state with no compatible backward class can never be completed. So the backward table is an exact completability test, whereas Du's test only checks necessary conditions. Plain sentence for the talk: "the two sides of a cut, and an exact test for whether a partial path can be finished."
+
+Neither changes the exponential term; both are constant factors. For
+the talk, the honest framing is that E+ and our DP are mirror images
+over the same separators: E+ gets the prefix series and lower memory,
+while we have pruning, a faster table in large memory, and
+threads. Option 1 is the one worth trying. Shall I write the design
+note for it?
+
+Question
+========
+I'm running 57-60 right now. At those sizes we may see a difference.
+
+Answer
+======
+That's the range to watch. Peak state counts are already about 27M at n = 60 (our pruned Linux run), so a few hundred MB of table, well beyond the M3's on-chip caches. If trie lookups start missing cache, it should show here.
+
+When the runs finish, `parse` will pick them up:
+
+```
+uv run python -m hamiltonian.claude.eplus_compare parse eplus_runs
+```
+
+The signals I'll look for:
+- **CPU time per contribution (`ns_per_contrib`, from `cpu_s`).** E+ was flat at about 490 ns through n = 56. If it climbs at 58–60 while ours stays near 500–700 ns, that is the cache effect. If both stay flat, the cost is still dominated by computing the new states (relabelling keys), not by memory, at these sizes.
+- **Memory.** E+ should need roughly 1–2 GB of real memory at n = 60, about 31 bytes per class. Its fixed 24 GB allocation is virtual and is touched only as needed, so it should fit unless the machine has little RAM. Ours will be higher for the reasons we discussed.
+- **Step profiles (`eplus_steps_n58.png` … `n60.png`).** These show whether the mirror-image pattern holds and which direction comes out ahead.
+
+Since wall time looked inflated by other load last time, the `cpu_s`
+column is the one to trust if anything else is running.
+
+Question
+========
+I ran all the steps for 57-60 through `sh eplus_runs/run_eplus.sh` It
+generated the raw files for 57-60 in the `eplus_runs` directory, but
+`uv run python -m hamiltonian.claude.eplus_compare parse eplus_runs`
+didn't produce an updated report.
+
+My mistake. I thought that I had run the last step. I didn't
+
+Answer
+======
+No harm done; your 57–60 results are all there and every count matches b071983. I ran `parse` myself while checking, and the report now covers 57–60 only. When you ran `gen 57 60` it replaced the manifest, which then listed only those n, so the 40–56 runs dropped out of the report.
+
+I changed `gen` so it merges into an existing manifest instead of replacing it; that edit went in before you stopped me. To get one report for 40–60, run:
+
+```
+uv run python -m hamiltonian.claude.eplus_compare gen 40 56 --out eplus_runs
+uv run python -m hamiltonian.claude.eplus_compare parse eplus_runs
+```
+
+Leave out `--base-yaml` so the existing `t1.yaml` and `tall.yaml` are kept. The rerun of `gen` also rewrites the 40–56 graph files. The ordering should be deterministic, so they should come out identical; I was checking that when you interrupted, so it isn't verified yet.
+
+**The crossover is at n = 58.** CPU seconds (user + sys) from the M3:
+
+| n | E+ | ours, no pruning, 1 thread | ours, pruning, 1 thread | ours, pruning, 4 threads (wall) | E+ peak classes | our peak states (pruning) |
+|---|---|---|---|---|---|---|
+| 57 | **18.7** | 25.4 | 31.3 | 19.2 | 1.26M | 1.83M |
+| 58 | 56.0 | 52.9 | **51.2** | 24.2 | 5.80M | 6.90M |
+| 59 | 183 | **76.7** | 88.1 | 38.2 | 26.7M | 10.6M |
+| 60 | 291 | 222 | **206** | 91.9 | 36.1M | 27.4M |
+
+- **E+'s cost per contribution is rising.** In CPU time it goes from about 490 ns at n ≤ 56 to 590 ns at 58 and 650 ns at 60. Ours goes the other way, from about 500–700 ns to 350–460 ns, as the fixed start-up cost is spread over more work. That fits the trie starting to miss cache while our sequential passes do not. Strictly it is consistent with the cache explanation, not proof of it; a cache-miss count would settle it.
+- **n = 59 is unfavourable for E+.** With the reversed ordering it holds 26.7M classes at its peak, against our 10.6M. That is the which-side-of-the-cut effect again, this time against E+, and it accounts for most of the 2.4× there.
+- **Memory has turned.** At n = 60 E+ peaks at 1.51 GB, against 1.09 GB for ours with pruning on 1 thread, and 2.30 GB with 4 threads, because each thread has its own buffers.
+- **Pruning still barely pays at 1 thread.** It cuts peak states 1.6× at n = 60 but saves only 7% of CPU. Its benefit grows with n; it was 4.2× at n = 61 in earlier runs.
+- **Threads cost CPU time.** The 4-thread runs use more total CPU than 1 thread, and give a 2.2–2.4× speed-up in wall time.
+
+For the talk this is a clean story. E+ wins while everything fits in
+cache, and we win from n ≈ 58 on, by 2.4× at n = 59 and 1.4× at n = 60
+on one core, before threads. Running 61–62 would show whether the gap
+keeps widening.
+
+Question
+========
+I've run the test through n=63. With "tall" (is that all pruning) it
+seems best.
+
+Answer
+======
+"tall" is our pruning run on all threads; for this machine that config says 4. "t1" is the same pruning on 1 thread, and "none" turns pruning off. It is the fastest by wall clock through n = 63, but from n = 61 on that lead comes from E+ running out of RAM, not from faster computation. All counts through n = 63 match b071983.
+
+| n | E+ wall | E+ CPU | E+ memory | ours, pruning, 4 threads (wall) | ours, pruning, 1 thread (CPU) |
+|---|---|---|---|---|---|
+| 60 | 435 s | 291 s | 3.9 GB | 92 s | 206 s |
+| 61 | 1,302 s | 469 s | 9.1 GB | 213 s | 489 s |
+| 62 | 7,533 s | 1,696 s | 18.1 GB | 697 s | 1,702 s |
+| 63 | 4,039 s | 1,057 s | 16.3 GB | 2,244 s | 3,654 s |
+
+- **E+ outgrew RAM.** The "maximum resident set size" that `/usr/bin/time` reports understates E+: it leaves out memory macOS has compressed. macOS's "peak memory footprint" counts it. It was 9.1 GB at n = 61, 18.1 GB at n = 62 and 16.3 GB at n = 63, on a 16 GB machine. At n = 62 E+ spent 972 s in the kernel against 724 s of its own computation, and its wall time was 4.4× its CPU time. That is the cost of compressing and decompressing memory. I've added the footprint as a column in the report.
+- **Ours stayed within its memory budget.** The M3's machine settings give us a 12 GB budget; it spilled under 1 GB at n = 63, so the 4-thread runs got wall time close to their CPU time divided by the threads. The win at n = 62–63 is real, but it is about memory behaviour, not per-core speed.
+- **On CPU time E+ is competitive, and ahead at n = 63.** It used 1,057 s against our 3,654 s. Part of this is the side-of-the-cut effect: with this ordering E+ holds fewer states at n = 63 (145M peak against our 201M, and 3.2G contributions against our 4.1G). At n = 59 it went the other way.
+- **n = 63 looks distorted for both programs.** Our CPU time per contribution jumped from about 480 ns at n = 62 to about 790 ns at n = 63, with no change in the algorithm. E+'s user time per contribution moved the other way, which I can't explain. Both point to the machine: memory pressure from the 12 GB budget on a 16 GB laptop, other load, or throttling on a long run if this M3 is a fanless Air. I'd treat n = 63 as indicative only.
+
+For the talk, the honest summary is:
+- On a 16 GB laptop, E+ is cheaper in CPU while everything fits in cache and RAM.
+- From n ≈ 61 on, E+'s memory, which grows with the number of classes, exceeds RAM, and its wall time explodes. Ours streams within a fixed budget.
+- With 4 threads we are 2–11× faster in wall time at n = 60–63.
+
+Our per-contribution cost (relabelling keys, about 500 ns) is now the
+clearest remaining lever. If you'd like that fixed, I'll write the
+design note for the faster transition step next.
+
+Question
+========
+Write the design note
+
+Answer
+======
+I've written the design note, `doc/fast_transition_design.md`; it's in your repo and attached. It proposes making the step that computes new states about 2–3× cheaper while keeping every output bit-identical; that speed-up is an estimate, not yet measured. Nothing is implemented yet.
+
+**What the M3 logs show.** On one core, computing new states takes 65–90% of DP time: about 270 ns per candidate output with pruning off, and 320–360 ns with it on. Sorting runs costs 30–50 ns per output and merging 10–120 ns.
+
+**Where the time goes.** I measured the pieces with small throwaway benchmarks in the VM, outside the repo:
+- `canon()` (relabelling a key into standard form) costs about 50 ns per call. It runs after every edge and every elimination, roughly 3–5 times per output.
+- `dangling_ends()` costs about 40–55 ns per call.
+- A version of `canon` that simply removes the branches was slower, at 73–87 ns. So the fix has to cut the work per call and the number of calls, not just the branches.
+
+**The proposed changes:**
+1. **Bit-parallel versions of the key operations.** Tested against the current code on 2 million keys with identical results: `canon` goes from about 50 to 27 ns, and `dangling_ends` from about 40 to 16 ns.
+2. **Relabel once per output instead of after every operation.** This relies on a lemma, with a proof sketch in the note: every step of the computation is unaffected by renaming labels, as long as a new chain gets an unused label rather than max + 1.
+3. **Check the dangling-end limit once per output.** Within a step the number of dangling ends never decreases, so checking only at the end gives the same outputs; the note proves this case by case.
+4. **Share the first edge's result between the two-edge choices,** and **reject a whole input state with one test** when a vertex leaving at this step has no edges and none can reach it.
+5. **A faster prune test.** Moving the test to after deduplication, or caching its results, would only be adopted if measurements justify it.
+
+**Verification:**
+- The current code stays as a reference, selectable with a CLI flag `--sm-kernel fast|ref`.
+- Exhaustive C tests for all valid keys with up to 8 slots, including random sequences of operations, which checks the relabelling lemma directly.
+- Per-step checksums compared between the two versions for n = 30–56, with and without pruning, in both key builds.
+- The existing test suite, plus the counts for n ≤ 60 against the b-files.
+
+**Expected effect (estimate):** compute falls from about 270 ns to 80–120 ns per candidate. That would make a step about 1.8–2.5× faster on one core, and about 1.4–1.7× at n = 75 on the M3 Pro. The work comes in five phases, each ending with the tests and a timing table. The 17-slot key build used for n = 77 is the last phase and stays on the current code until then.
+
+Shall I start on phase 1?
+
+Question
+========
+Yes
+
+Answer
+======
+Phase 1 is done and on by default. Without pruning it halves the cost of computing new states (VM, n = 56); with pruning the gain is 1.3×, because the prune test is now the largest cost. Counts are unchanged.
+
+**What changed** (`ham_dp_c.c`, regular build only):
+- Bit-parallel versions of the four key routines: relabelling into standard form (`canon`), counting dangling ends, counting a label's slots, and renaming a label. Every existing call site goes through them, so it all speeds up without other code changes.
+- The original routines are kept as references, selectable with `ham_count --sm-kernel fast|ref`.
+- The 17-slot build used for n = 77 still uses the original routines, as planned.
+
+**Checks**
+- **Exhaustive comparison in C:** the new routines agree with the originals on every valid key of up to 8 slots (6.7 million keys), every key of up to 6 slots with all 13 labels (12 million), and 20 million random keys of 9–16 slots. There were no disagreements.
+- **Step by step:** the DP tables are identical at every step, by checksum, for n = 34 and 45 without pruning and n = 40 and 45 with it. The new test file is `tests/test_fast_kernel.py`.
+- **Existing tests:** all the C-backend tests pass, including the 16- and 17-slot random-graph tests.
+
+**Speed:** VM, 1 thread, n = 56, same count in every run:
+
+| pruning | kernel | DP | computing new states | per candidate |
+|---|---|---|---|---|
+| none | ref | 15.9 s | 9.3 s | 507 ns |
+| none | fast | 9.9 s | 4.5 s | 245 ns |
+| drop | ref | 18.0 s | 11.6 s | 695 ns |
+| drop | fast | 14.8 s | 8.9 s | 531 ns |
+
+With pruning on, the prune test now costs about 290 ns per candidate. So I'd do the prune-test work (phase 4) before sharing work between subsets (phase 3), and the design note now says so. The microbenchmark `src/C/bench_transition.c` shows the relabelling routine going from 78–97 ns to about 30 ns per call. VM timings are noisy, so the M3 figures will be the real ones; the build command is in the file's header.
+
+To measure on the M3, rerun the `eplus_compare` script with
+`--sm-kernel ref` and with `fast`. Phase 1 results are in §6 of
+`doc/fast_transition_design.md`. Nothing is committed yet; that's for
+you.
+
