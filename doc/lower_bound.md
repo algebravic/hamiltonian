@@ -6582,3 +6582,242 @@ To measure on the M3, rerun the `eplus_compare` script with
 `doc/fast_transition_design.md`. Nothing is committed yet; that's for
 you.
 
+Question
+========
+I'm running tune_params on both the m3 and m3pro. Running the full
+program on the m3pro takes only 30 seconds, but on the m3, it's been
+running for almost 10 minutes and still hasn't finished. I'm trying to
+track down why n=58 takes 9 seconds on the m3pro and 56 seconds on the
+m3.
+
+Answer
+======
+I can't measure the M3 from here, but the logs we already have narrow it down. On Dec 5 the M3 was as fast per core as the M3 Pro, so a 6× gap at n = 58 means either fewer threads or a slower machine today, not a slower DP.
+
+**What the existing n = 58 logs show** (same ordering, about 110M outputs written):
+
+| run | threads | DP time | total worker time ÷ candidates |
+|---|---|---|---|
+| M3 Pro (`m3pro_58-67_edge.txt`) | 6 | 11.3 s | 333 ns per core |
+| M3, Dec 5 (`eplus_runs/ours58_drop_t1.txt`) | 1 | 50.9 s | 355 ns per core |
+| M3, Dec 5 (`eplus_runs/ours58_drop_tall.txt`) | 4 | 22.2 s | 509 ns per core |
+
+- **Per-core speed is the same on both machines** (333 vs 355 ns).
+- **Your 56 s is almost exactly the 1-thread run's 51 s.** 9 s on the M3 Pro is in line with 6 threads.
+- **Threads help less on the M3:** with 4 threads each core is about 1.4× slower than alone. Its four performance cores share one L2 cache, and threads may land on efficiency cores. That accounts for at most about 2.3×, not 6×.
+
+**Most likely causes, in order:**
+1. **The run used 1 thread.**
+   - The header line `# ham_dp_c: SM_NTHREADS=…` in the M3 output will say, and `# machine.yaml: …` shows which config was loaded.
+   - A `machine.yaml` in the current directory is picked up automatically. `eplus_runs/t1.yaml` has `SM_NTHREADS: 1`, so check whether a copy of it, or a 1-thread `machine.yaml`, is in the directory you're running from.
+2. **The machine is busy or slowed down.** This would also explain `tune_params` taking 10 minutes against 30 s, since its sweeps time small kernels and are sensitive to load and clock speed. Is the 8×8 knight's-tour run still going on the M3? To check:
+   - `uptime` and `top -o cpu -l 1 | head -20` for load;
+   - `pmset -g | grep -i lowpower` for Low Power Mode, which cuts clock speeds sharply;
+   - `pmset -g therm` for thermal throttling.
+
+**One run to settle it.** On the M3, from the repo root:
+```
+uv run count 58 --verbose --instrument > m3_58_now.txt 2>&1
+```
+Then:
+```
+uv run python -m hamiltonian.claude.run_plots m3_58_now.txt data/m3pro/m3pro_58-67_edge.txt --out plots/m3_vs_m3pro
+```
+Send me the file, or just its header lines and the `sweep:` line the
+tool prints. If the threads are right but per-core time is well above
+350 ns, the machine is slowed or loaded. If it reports 1 worker, it's
+the config. The `_balance` figure will also show whether some threads
+are consistently slow, which would mean efficiency cores.
+
+Question
+========
+A big part of the problem was that I had firefox with a lot of tabs
+open (and preview also). After I quite those, the n=58 on the m3 took
+12 seconds. I should remember to quit the other hogs.
+
+Answer
+======
+That fits. 12 s on the M3 against 9 s on the M3 Pro is about what the hardware predicts: 4 performance cores sharing one L2 against 6, at the same per-core speed.
+
+Some results from runs with those apps open may be off:
+- **tune_params on the M3:** rerun it now. Its sweeps time small kernels, so the buffer sizes and thread count it picked under load may be wrong. Compare the new `machine.yaml` with the old one before trusting either.
+- **The E+ comparison runs on the M3:** where wall time was well above CPU time (n = 56, and n = 61–63), other load probably inflated the wall times. The `cpu_s` column is less affected, so the CPU-time comparisons stand better. But some of E+'s memory pressure at n = 62–63 may have been Firefox's share of the 16 GB, not E+ alone. If you want clean numbers for the Stanford talk, rerun n = 58–63 with nothing else open.
+
+To make this harder to miss, `ham_count` could print the system load
+average and free memory at startup, and warn if the load is above
+about 1 before the run starts. It's a few lines. Want me to add it?
+
+Question
+========
+Yes, add that. Also could you rewrite tune_params so that its
+processing is inside a `main` function so that I can add it as command
+to pyproject? And the output argument is a little confusing.  It
+should just point to a file. Right now, from reading the code, it
+points to a file, finds its parent directory and always writes
+`machine.yaml` in that directory, ignoring the name of the file
+completely. Change it so that the it's really the output file (so that
+if it's a directory, it should bail).
+
+Answer
+======
+Both changes are in, and the design note is `doc/tune_params_and_load_check.md`.
+
+**Load check in `ham_count`.** Every run now starts with one line like:
+```
+# system: load 1.84 (1 min) on 8 CPUs; memory available 5.2 of 16.0 GB (32%)
+```
+- **Warnings:** it adds a `# WARNING:` line if the 1-minute load average is above 1.0 before the run starts, or if under 25% of RAM is available. The warning names the three heaviest programs, by CPU or by memory, with all of a browser's processes added together.
+- **Sources:** on macOS, available memory is `kern.memorystatus_level`, the figure macOS uses for memory pressure; on Linux it is `MemAvailable`.
+- **Never stops a run.** `--no-load-check` turns it off; the code is in the new file `hamiltonian/claude/sysload.py`.
+- **Caveat:** Firefox with many tabs will mostly show up as low available memory rather than high load. The load average also lags by about a minute.
+
+**`tune_params`**
+- **It's now a command.** Everything runs inside `main()`, and `pyproject.toml` has `tune-params = "hamiltonian.claude.tune_params:main"`. After `uv sync`, run it as `uv run tune-params …`; `python -m hamiltonian.claude.tune_params` still works. The stages and recommendations are unchanged; I only moved code.
+- **`--output FILE` is now the file written.**
+  - If FILE is a directory, or its directory doesn't exist, it stops with an error before any benchmark runs.
+  - `--probe-only` updates FILE in place, keeping its other keys (default `./machine.yaml`).
+  - `--bandwidth` still writes `bandwidth_<host>.yaml` beside FILE, as a separate file. The new `--bandwidth-output FILE` names it directly.
+- **Final message:** it now prints `ham_count ... --machine-yaml FILE`. The old one said `ham_dp_c.py` would pick the values up automatically, which is only true for a `machine.yaml` in the current directory.
+
+I tested both error cases and a full `--quick --no-probe --output
+/tmp/tp_test.yaml` run in the VM. I haven't run `uv run tune-params`
+itself, since that needs `uv sync` on your side. Nothing is committed
+yet.
+
+Question
+========
+I ran n=70 with the new code on the m3 and m3pro. The outputs are in
+`data/m3pro/new_70_m3pro.txt` for the m3pro and
+`data/m3/m3_70_newy.txt` For smaller n=60, the m3 was only about 30%
+slower (45 seconds for m3 versus 34 for m3pro), but for 70 m3 was over
+2x slower. Part of it may have been the spilling, but does that
+account for it all?
+
+Answer
+======
+No: spilling accounts for at most about 50 s of the 419 s gap (789 s on the M3 against 370 s on the M3 Pro). Two other causes account for most of it: the M3 has 4 workers against 6, and each M3 core runs slower as the run goes on.
+
+**Where the 419 s goes**
+
+| phase | M3 Pro | M3 | difference |
+|---|---|---|---|
+| compute (wall) | 259 s | 541 s | **282 s** |
+| merge | 68 s | 153 s | 85 s |
+| flush (sorting runs) | 39 s | 92 s | 53 s |
+
+- **Compute splits into two parts.**
+  - **4 workers against 6:** about 130 s. Both machines balance their workers almost perfectly (99.5% efficiency), so the M3 Pro's two extra workers are worth a straight 1.5×.
+  - **Each M3 core is slower, and increasingly so:** the other ~150 s. Comparing total CPU per step across all workers, the M3 starts level with the M3 Pro (ratio 0.96–1.02 at steps 34–36). It climbs to 1.5 at the peak (steps 42–45) and stays near 1.4 to the end, even after the tables shrink back to 40–50M states. At step 35 (33M states) the ratio was 1.0. So it isn't just table size: something degrades during the run and doesn't recover.
+- **Merge: spilling is only part of it.**
+  - Spilling happened only at steps 43–44 on the M3 (6.8 GB) and step 43 on the M3 Pro (3.5 GB). The extra merge time there is about 48 s.
+  - At steps 41–42 the M3 didn't spill, yet its merges were 2.8–3.5× slower. Those steps were predicted to need up to 12 GB (`pred_peak`), while the M3's resident memory stayed at 7.4 GB.
+
+**Likely causes.** Both need confirming.
+1. **Memory pressure below our spill threshold.** At the start the M3 had only 7.4 GB of its 16 GB available. Our memory budget is 12 GB, because it's computed from total RAM, not available RAM. So at the large steps macOS was compressing our pages rather than our code spilling them in an orderly way. That slows the merge, and the compute too, since workers read the input table and fill buffers through compressed memory. It would also explain why the slowdown lingers: compressed pages from the peak stay compressed. The load check also flagged a load of 2.18 at the start.
+2. **Thermal throttling of the M3 iMac** under a 13-minute all-core run would show the same pattern: a per-core slowdown that rises with time and doesn't recover.
+
+**How to tell them apart.** On the M3, close everything else, then run `pmset -g therm` and `sudo powermetrics --samplers cpu_power -i 10000 -n 60 > m3_power.txt` in another terminal during an n = 70 run. Falling P-core frequency in that log means heat. Steady frequency with the slowdown still there means memory.
+
+**A fix for cause 1** that is worth making either way: compute the
+merge budget from memory available at the start, as the new load check
+already reads it, rather than total RAM minus 4 GB. Then the M3 would
+spill in an orderly way to SSD instead of being squeezed by
+macOS. Should I write that up?
+
+Question
+========
+In `data/m3` you can find `m3_power.txt` and `m3_70_newz.txt` I quit
+most everything except for claude and emacs. And now the n=70 run is
+even slower.
+
+Answer
+======
+The power log points to throttling, not memory. Something else was also competing for the chip: the load line at the start shows `IDriveDaemon 84%`, so the IDrive backup was running throughout.
+
+**What `m3_power.txt` shows** (every 40 s, from 10:04, sampled every 10 s):
+
+| time | P-cluster frequency | E-cluster busy | CPU power |
+|---|---|---|---|
+| 10:04:06 | 3500 MHz | 64% | 13.9 W |
+| 10:04:46 | 2930 MHz | 23% | 9.7 W |
+| 10:06:06 | 2524 MHz | 80% | 8.2 W |
+| 10:07:26 | 2329 MHz | 97% | 8.2 W |
+| 10:10:46 | 2215 MHz | 99% | 7.6 W |
+| 10:12:47 | 2158 MHz | 100% | 7.5 W |
+
+- **The performance cores are capped.** They start near full speed (31% of the first sample at 4.06 GHz) and within about two minutes settle at 2.2–2.7 GHz. Total CPU power falls from 13.9 W to about 7.5 W and stays there. That looks like the iMac's sustained power or thermal limit. This log has only power and frequency, so I can't say which of the two.
+- **This explains the per-core slowdown from the n = 70 comparison.** Frequency dropping to about 2.4 GHz from roughly 3.5–4 GHz is a 1.4–1.6× slowdown. It matches the per-core ratio against the M3 Pro: 1.0 at the start of the run, rising to about 1.5, and never recovering even when the tables shrink.
+- **The backup made it worse.** The efficiency cores, where background work like IDrive runs, were 75–100% busy throughout. They draw from the same chip-wide power budget, so whatever IDrive uses comes out of the performance cores. That's probably why this run (817 s) was slower than yesterday's (789 s), despite fewer apps open.
+
+**What follows**
+- **Pause IDrive** (or any backup or indexing) during timing runs. The new load check caught it; heed it when it names something.
+- **The iMac can't sustain all-core speed.** At n = 58–60, where a run lasts well under a minute, most of it runs before the clocks drop, which is why the M3 was only about 30% slower there. Long runs will always see roughly 2.2–2.7 GHz on this machine. For timing tables in the paper or talk, use the M3 Pro or the Linux box, or report the M3's sustained clock alongside its times.
+- **Memory pressure is now a secondary cause.** Available memory was 8.2 GB at the start against a 12 GB budget, so it may still add some merge time at the peak steps. I'd still make the merge budget follow available memory, but it won't fix the M3 gap.
+- **Next power log:** `sudo powermetrics --samplers cpu_power,thermal -i 10000` adds the thermal-pressure level, which would show whether it's heat or a power limit.
+
+One useful consequence: on a power-limited machine, time tracks energy
+per output. So the remaining kernel phases, which cut instructions per
+candidate, will help the M3 more than the fan-cooled machines.
+
+Question
+========
+That's strange about iDrive. Its backups are scheduled at 19:00 and
+01:00, so it should have been quiescent.
+
+Answer
+======
+The load line shows IDrive only at the start of the run. The power log shows the efficiency cores 75–100% busy for the rest of it, but it doesn't say which process was busy, so IDrive is likely but not proven for the whole run.
+
+Ways it could be active outside the scheduled times:
+- **Continuous backup.** IDrive for Mac has a "Continuous Data Protection" option that backs up changed files every few minutes, independent of the schedule. If it's on and the repo or the home folder is in the backup set, each run triggers it. A run writes logs, the compiled C library cache and the `uv` cache, and some runs also write larger output or plot files. Spill files are deleted as soon as they're created, so IDrive can't back them up, but macOS still reports the writes to apps watching for changes.
+- **Catch-up after a missed backup.** If the Mac was asleep at 01:00, IDrive may run that backup at the next wake or login.
+- **Scanning or upkeep.** Backup clients periodically rescan the backup set to find changes and verify the remote copy. On a large home folder that's CPU-heavy.
+
+To find out:
+- **What it's doing:** the IDrive app's Logs, or its activity view, for around 10:00 today.
+- **Which files it touches:** `sudo fs_usage -w -f filesys IDriveDaemon | head -50` while it's active.
+- **Whether it's busy during a run:** `top -l 0 -s 30 -o cpu -stats pid,command,cpu -n 5 > m3_top.txt` alongside the next timing run. Unlike the 1-minute snapshot at the start, it records the busiest processes every 30 s.
+- **Workaround:** if continuous protection is on, exclude the repo (or `data/` and the build-cache directory), or pause IDrive during long runs.
+
+Either way it's a secondary factor. Even an idle M3 settles at about
+2.2–2.7 GHz on long all-core runs, and that throttling accounts for
+most of the gap to the M3 Pro.
+
+Question
+========
+Work on your fix for cause 1. First write up a design, and then do
+it. Also, I'm going to move all of the design docs into a subdirectory
+of doc called `Designs`. So use that subdirectory in the future.
+
+Answer
+======
+The fix is in, and every test I ran passes. The sort–merge backend now plans its memory budget (the limit it plans each step's memory and spilling against) from the memory available when the DP starts, not from total RAM. Counts are unchanged. The design note is `doc/Designs/memory_budget_design.md`; I'll put future design notes in `doc/Designs` too.
+
+**The rule**
+- The budget is available memory minus a margin. The margin is 10% of available, but at least 0.5 GB and at most 4 GB.
+- The budget is never more than total RAM minus 1 GB, and never less than 1 GB.
+- It is passed to the C code through the existing RAM value, so there's no C change. The spill limit, the merge plan, the worker buffer size and the default CRT snapshot size all follow from it.
+- `--mem-reserve-gb` still applies on top. An explicit `ram_bytes`, as the tests use, is honoured as before.
+- `--memory-budget total` gives the old behaviour.
+
+I changed the margin rule from my first draft (the design note records this):
+- **The 4 GB cap on the margin** keeps the 768 GB machine's budget near where it was: about 736 GB with 740 GB available, against 764 GB before.
+- **No second 4 GB OS reserve.** Available memory already excludes the OS and other programs. Under the old rule the 3.8 GB VM had a budget of zero and spilled every run.
+
+For the M3 with 7.4 GB available, the budget is now 6.7 GB instead of 12 GB, so the peak steps should spill to SSD in orderly runs instead of being compressed by macOS. Each run reports this at the start:
+```
+# memory budget: 16.0 GB total, 7.4 GB available at start -> planning with 6.7 GB (--memory-budget available)
+```
+
+**Checks**
+- **New tests** (`tests/test_memory_budget.py`) cover the arithmetic: the M3 example, the clamps and cap, the fallback when available memory is unknown, and a bad option value. They also check that a real n = 40 run with each setting reports the budget and gets the right count.
+- **Existing tests:** the sort–merge tests (`test_sm_merge`, `test_worker_cap`, `test_sm_crt`), `test_fast_kernel`, `test_hamiltonian` and `test_dp_correctness` all pass.
+- **Side effect:** in the VM the C tests now run about 3× faster, because they no longer spill everything.
+
+**Limits.** Available memory is measured once, so programs that grow during the run aren't tracked. Re-checking it at every step is a possible follow-up. The note also flags something to watch in the next M3 run: at the largest steps the merge plan's predicted peak can exceed the budget (17.4 GB against 12 at step 43), and a smaller budget makes that more frequent.
+
+To check the effect, rerun n = 70 on the M3 with nothing else
+open. The `[inst]` lines should show more spilling at steps 41–44, and
+the merge times should fall to roughly the thread-count ratio of the
+M3 Pro's instead of 3×.
+
