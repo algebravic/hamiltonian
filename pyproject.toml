@@ -25,6 +25,7 @@ write = "hamiltonian.run:write_graph"
 count = "hamiltonian.claude.ham_count:main"
 analysis = "hamiltonian.claude.profile_analysis:main"
 fit-work-model = "hamiltonian.claude.work_model:main"
+tune-params = "hamiltonian.claude.tune_params:main"
 
 [dependency-groups]
 dev = ["pytest>=5.2"]

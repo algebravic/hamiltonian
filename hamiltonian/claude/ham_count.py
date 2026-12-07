@@ -77,6 +77,7 @@ from .ham_dp_c import count_hamiltonian_paths_c, count_hamiltonian_paths_sm, _ge
 from . import ham_dp_c as _ham_dp_c
 from .ham_ordering import build_graph, best_bfs_order, frontier_stats, sa_refine_order, best_multistart_order, validate_multistart_orders
 from . import ham_kpw
+from . import sysload
 
 
 # ---------------------------------------------------------------------------
@@ -415,6 +416,9 @@ def parse_args():
                         "yaml; fixed always uses SM_WORKER_CAP (doc/worker_cap_design.md).")
     p.add_argument("--cycles", action="store_true",
                    help="Also count Hamiltonian cycles and report alongside paths.")
+    p.add_argument("--no-load-check", action="store_true",
+                   help="Do not print the system load / available memory line (and warnings) "
+                        "at the start (doc/tune_params_and_load_check.md).")
     p.add_argument("--instrument", action="store_true",
                    help="(sort-merge only) Print per-step phase timing breakdown: "
                         "compute / flush / merge_runs / parallel-merge times per "
@@ -428,6 +432,10 @@ def parse_args():
                         "memory safety.  E.g. --mem-reserve-gb 300 on a 768 GB "
                         "machine makes the backend plan for 468 GB available. "
                         "Default: 0 (use all detected RAM).")
+    p.add_argument("--memory-budget", choices=["available", "total"], default="available",
+                   help="(sort-merge only) Plan the spill and merge budget from the memory "
+                        "available when the DP starts, less a margin (default), or from total "
+                        "physical RAM (the old behaviour).  doc/Designs/memory_budget_design.md")
     p.add_argument("--on-overflow", choices=["crt", "residue"], default="crt",
                    help="(sort-merge only) If a 64-bit state count wraps: 'crt' "
                         "(default) recovers the exact count by the Chinese "
@@ -710,6 +718,7 @@ def _run_one(label, n_vertices, G, adj, args, use_pw):
             worker_cap=getattr(args, 'worker_cap', 'auto'),
             dangling_check=not getattr(args, 'no_dangling_check', False),
             kernel=getattr(args, 'sm_kernel', 'fast'),
+            memory_budget=getattr(args, 'memory_budget', 'available'),
             crt_snap_bytes=(None if getattr(args, 'crt_snap_gb', None) is None
                             else int(args.crt_snap_gb * (1 << 30))),
         )
@@ -753,6 +762,9 @@ def main():
         _ham_dp_c.force_rebuild()
     use_pw = not args.no_pw and args.ordering != "bfs"
 
+    if not getattr(args, "no_load_check", False):
+        for line in sysload.report():
+            print(line, flush=True)
     print("# Compiling C library …", flush=True)
     _get_lib()
     print("# Ready.", flush=True)

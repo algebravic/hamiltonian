@@ -280,6 +280,29 @@ def _detect_ram_and_threads():
     return ram, threads
 
 
+_GiB = 1 << 30
+_OS_HEAD = 4 * _GiB          # sm_merge_budget() in ham_dp_c.c subtracts this
+
+
+def _effective_ram(ram: int, avail: int | None, policy: str = "available") -> tuple[int, int]:
+    """(ram to pass to the C backend, planning budget B) for the memory-budget
+    policy (doc/Designs/memory_budget_design.md).  The C side plans with
+    B = ram - 4 GiB (sm_merge_budget), so ram_eff = B + 4 GiB is passed.
+
+    total:     B = ram - 4 GiB, as before.
+    available: B = avail - margin, margin = 10% of avail clamped to
+               [0.5, 4] GiB; B <= ram - 1 GiB and B >= 1 GiB.
+               Falls back to total when avail is unknown.
+    """
+    if policy not in ("available", "total"):
+        raise ValueError(f"memory_budget must be 'available' or 'total', not {policy!r}")
+    if policy == "available" and avail:
+        margin = min(max(_GiB // 2, avail // 10), 4 * _GiB)
+        B = max(_GiB, min(avail - margin, ram - _GiB))
+        return B + _OS_HEAD, B
+    return ram, max(ram - _OS_HEAD, 0)
+
+
 def _derive_build_constants(l1d: int, l2: int, l3: int, cl: int) -> dict:
     """Derive EH / rsort / SM compile-time constants from hardware geometry.
 
@@ -1037,6 +1060,7 @@ def count_hamiltonian_paths_sm(n: int, order: list, adj: dict,
                                 worker_cap: str = "auto",
                                 dangling_check: bool = True,
                                 kernel: str = "fast",
+                                memory_budget: str = "available",
                                 _word_bits: int = 64,
                                 **kwargs):
     """Count undirected Hamiltonian paths in G_n via the sort-merge frontier DP.
@@ -1054,7 +1078,11 @@ def count_hamiltonian_paths_sm(n: int, order: list, adj: dict,
                      E.g. mem_reserve_gb=300 on a 768 GB machine plans for 468 GB.
     ram_bytes      : use this instead of the detected physical RAM for the
                      RAM/ext and merge-budget decisions (tests, what-if runs).
-                     mem_reserve_gb is applied on top of it.
+                     mem_reserve_gb is applied on top of it.  An explicit
+                     ram_bytes is used as given (memory_budget is ignored).
+    memory_budget  : "available" (default) plans the spill/merge budget from
+                     the memory available when the DP starts, less a margin;
+                     "total" from physical RAM (doc/Designs/memory_budget_design.md).
     on_overflow    : what to do if a state count wraps mod 2^64.
                      "crt"     (default) recover the exact value: replay the
                                steps from the last snapshot before the first
@@ -1099,6 +1127,15 @@ def count_hamiltonian_paths_sm(n: int, order: list, adj: dict,
     ram, _ = _detect_ram_and_threads()
     if ram_bytes:
         ram = int(ram_bytes)
+    else:
+        from . import sysload
+        avail_gb, _tot = sysload.memory()
+        avail = int(avail_gb * _GiB) if avail_gb else None
+        ram, B = _effective_ram(ram, avail, memory_budget)
+        print(f"# memory budget: {_tot or 0:.1f} GB total, "
+              + (f"{avail_gb:.1f} GB available at start" if avail_gb else "available unknown")
+              + f" -> planning with {B / _GiB:.1f} GB (--memory-budget {memory_budget})",
+              file=sys.stderr)
     if mem_reserve_gb > 0:
         reserve = int(mem_reserve_gb * (1 << 30))
         ram = max(int(4 << 30), ram - reserve)  # never go below 4 GB
