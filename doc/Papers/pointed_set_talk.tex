@@ -1,0 +1,904 @@
+\documentclass[aspectratio=169,t]{beamer}
+% Talk: from counting paths in the pointed-set DAG to pathwidth and pruning.
+% Outline: pointed_set_talk_outline.md.  Speaker notes: make pointed_set_talk_notes.pdf
+
+\usetheme{default}
+\usecolortheme{default}
+
+\definecolor{darkblue}{RGB}{15,40,80}
+\definecolor{midblue}{RGB}{30,80,160}
+\definecolor{lightblue}{RGB}{200,220,245}
+\definecolor{accent}{RGB}{220,80,40}
+\definecolor{dkgreen}{RGB}{30,130,70}
+\definecolor{gold}{RGB}{180,140,0}
+\definecolor{lightgray}{RGB}{240,242,246}
+\definecolor{deadgray}{RGB}{165,170,180}
+
+\setbeamercolor{frametitle}{fg=white,bg=darkblue}
+\setbeamercolor{title}{fg=white}
+\setbeamercolor{normal text}{fg=darkblue}
+\setbeamercolor{block title}{fg=white,bg=midblue}
+\setbeamercolor{block body}{fg=darkblue,bg=lightblue!40}
+\setbeamercolor{block title alerted}{fg=white,bg=accent}
+\setbeamercolor{block body alerted}{fg=darkblue,bg=accent!10}
+\setbeamercolor{block title example}{fg=white,bg=dkgreen}
+\setbeamercolor{block body example}{fg=darkblue,bg=dkgreen!10}
+\setbeamercolor{alerted text}{fg=accent}
+\setbeamercolor{example text}{fg=dkgreen}
+\setbeamercolor{structure}{fg=midblue}
+\setbeamercolor{itemize item}{fg=accent}
+\setbeamercolor{itemize subitem}{fg=midblue}
+\setbeamercolor{enumerate item}{fg=accent}
+
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+\setbeamerfont{block title}{series=\bfseries}
+
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize item}{\small\raise0.5pt\hbox{$\bullet$}}
+\setbeamertemplate{itemize subitem}{\small\raise0.5pt\hbox{$\circ$}}
+\setbeamertemplate{frametitle}[default][center]
+\setbeamertemplate{footline}{%
+  \hfill\usebeamerfont{footline}\color{darkblue!50}%
+  \insertframenumber/\inserttotalframenumber\hspace{4pt}\vspace{4pt}}
+
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+% Speaker notes: compile with
+%   pdflatex -jobname pointed_set_talk_notes "\def\talknotes{}\input{pointed_set_talk}"
+\ifdefined\talknotes\setbeameroption{show only notes}\fi
+\setbeamerfont{note page}{size=\small}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,backgrounds,fit}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.16}
+
+% Chinese names, after Knuth's practice (blank where CJKutf8 is not installed)
+% (a # cannot appear inside \IfFileExists's argument, hence the \newif)
+\newif\ifhaveCJK
+\IfFileExists{CJKutf8.sty}{\haveCJKtrue}{}
+\ifhaveCJK
+  \usepackage{CJKutf8}
+  \newcommand{\zh}[1]{\begin{CJK}{UTF8}{gbsn}#1\end{CJK}}
+\else
+  \newcommand{\zh}[1]{}
+\fi
+
+\newcommand{\pw}{\mathrm{pw}}
+\newcommand{\vs}{\mathrm{vs}}
+\newcommand{\Gn}{G_n}
+\newcommand{\Ham}{\mathrm{Ham}}
+
+\tikzset{
+  dn/.style={draw=midblue,fill=lightblue!60,rounded corners=2pt,inner sep=2pt,font=\scriptsize},
+  dead/.style={draw=deadgray,fill=lightgray,text=deadgray,rounded corners=2pt,inner sep=2pt,font=\scriptsize},
+  live/.style={draw=dkgreen,fill=dkgreen!12,rounded corners=2pt,inner sep=2pt,font=\scriptsize,thick},
+  term/.style={circle,draw=darkblue,fill=darkblue,text=white,inner sep=1.5pt,font=\scriptsize\bfseries},
+  arc/.style={-{Stealth[length=4pt]},draw=midblue!70},
+  livearc/.style={-{Stealth[length=4pt]},draw=dkgreen,thick},
+  deadarc/.style={-{Stealth[length=4pt]},draw=deadgray,dashed},
+  gv/.style={circle,draw=darkblue,inner sep=0pt,minimum size=13pt,font=\scriptsize},
+  closed/.style={gv,fill=deadgray!60},
+  front/.style={gv,fill=accent!35,draw=accent,thick},
+  unproc/.style={gv,fill=white},
+  ge/.style={draw=darkblue!35},
+  pe/.style={draw=accent,line width=2pt},
+}
+
+\title{Counting Hamiltonian Paths: What to Remember, and When to Reject}
+\author{Victor S.\ Miller}
+\date{}
+
+\begin{document}
+
+% ============================================================ TITLE
+{
+\setbeamercolor{background canvas}{bg=darkblue}
+\begin{frame}[plain]
+  \vspace{1.3cm}
+  \begin{center}
+    {\color{white}\LARGE\bfseries Counting Hamiltonian Paths:\\[4pt]
+     What to Remember, and When to Reject}\\[0.8cm]
+    {\color{lightblue}\large From the DAG of pointed sets to pathwidth}\\[0.9cm]
+    {\color{white}\large Victor S.\ Miller}\\[0.3cm]
+    {\color{lightblue!70}\normalsize \today}
+  \end{center}
+\end{frame}
+\note{\textbf{Timing plan: about 51 min + questions}
+\begin{itemize}
+\item Opening and problem (slides 1--3): 4 min
+\item I. Counting paths in a DAG (4--5): 5 min
+\item II. The pointed-set DAG (6--9): 8 min
+\item III. Live and dead nodes (10--12): 7 min
+\item IV. Orders on $G$ and pathwidth (13--20): 13.5 min --- \textbf{the core}
+\item V. Du's look-ahead (21--24): 7 min
+\item VI. Choosing among optimal orders (25--26): 3 min
+\item VII. Results, questions, summary (27--30): 4 min
+\end{itemize}
+If short of time: shorten Part VI to one slide, and skip slide 9's numbers.}
+}
+
+% ============================================================ OUTLINE
+\begin{frame}{The Plan}
+\begin{enumerate}
+  \item Counting Hamiltonian paths \alert{is} counting source--sink paths in a DAG.
+  \item Counting paths in a DAG is easy. The cost is the \emph{memory}: the \textbf{working set}.
+  \item Only \textbf{live} nodes matter, but deciding liveness is as hard as the problem.
+  \item In the natural DAG (pointed sets), rejecting dead nodes is the \emph{only} saving.
+  \item Change what a node means: process the vertices of $G$ in an order~$\sigma$.\\
+        Then a vertex can be \textbf{checked exactly and cheaply} once its last neighbour is in.
+  \item The order that makes this possible soonest has \textbf{minimum pathwidth}.
+  \item Zhao Hui Du (\zh{杜朝晖})'s pruning: a \textbf{short look-ahead} that rejects more.
+\end{enumerate}
+\vspace{0.3cm}
+\begin{block}{One sentence}
+Pathwidth measures how long a cheap, exact rejection test has to wait.
+\end{block}
+\end{frame}
+\note{\textbf{Slide 2: 1 min.} Read the seven points quickly; the boxed sentence is the
+thesis of the talk. Say that the first half is classical (Bellman, Held--Karp) and is
+there to set up the question ``what can we afford to reject, and when?''.}
+
+% ============================================================ PROBLEM
+\begin{frame}{The Problem: Square-Sum Graphs}
+\begin{columns}[t]
+\column{0.52\textwidth}
+\begin{itemize}
+  \item $\Gn$: vertices $1,\dots,n$; $i\sim j$ iff $i+j$ is a perfect square.
+  \item A Hamiltonian path is an arrangement of $1..n$ in which adjacent numbers sum to squares:\\[2pt]
+  {\small $8,1,15,10,6,3,13,12,4,5,11,14,2,7,9$ \ ($n=15$)}
+  \item Count $|\Ham(\Gn)|$ (OEIS A071983).
+\end{itemize}
+\vspace{0.2cm}
+\textbf{Scale at $n=77$:}
+\begin{itemize}
+  \item $|\Ham(G_{77})| \approx 9.85\cdot 10^{19}$
+  \item all orderings: $77!\approx 1.5\cdot10^{113}$
+  \item Held--Karp states: $77\cdot 2^{76}\approx 5.8\cdot10^{24}$
+\end{itemize}
+\column{0.44\textwidth}
+\begin{block}{This talk}
+How the count to $n=77$ became feasible, organised around two questions:
+\begin{itemize}
+  \item what must be \textbf{remembered}?
+  \item when can a partial solution be \textbf{rejected}?
+\end{itemize}
+\end{block}
+\end{columns}
+\end{frame}
+\note{\textbf{Part 0, slide 3: 2 min.} The example path for $n=15$ is a valid one
+(check: $8+1=9$, $1+15=16$, \dots, $7+9=16$). The two impossible numbers are there to
+make the point that neither brute force nor the classical subset DP works. The value at
+$n=77$ is $98{,}510{,}838{,}812{,}245{,}048{,}911$.}
+
+% ============================================================ PART I
+\begin{frame}{I. Counting Source--Sink Paths in a DAG}
+\begin{columns}[c]
+\column{0.50\textwidth}
+A DAG with one source $s$ and one sink $t$.
+\begin{itemize}
+  \item Fix a \textbf{topological order}.
+  \item $c(s)=1$, and in order
+  \[ c(x) \;=\; \sum_{p\to x} c(p). \]
+  \item $c(t)$ = number of $s$--$t$ paths.
+  \item Time: $O(\#\text{edges})$. Any topological order works.
+\end{itemize}
+\column{0.46\textwidth}
+\centering
+\begin{tikzpicture}[x=1.25cm,y=1.0cm]
+  \node[term] (s) at (0,0) {$s$};
+  \node[dn] (a) at (1,1) {$a$:1};
+  \node[dn] (b) at (1,-1) {$b$:1};
+  \node[dn] (c) at (2,0) {$c$:2};
+  \node[dn] (d) at (3,1) {$d$:3};
+  \node[dn] (e) at (3,-1) {$e$:2};
+  \node[term] (t) at (4,0) {$t$};
+  \draw[arc] (s)--(a); \draw[arc] (s)--(b);
+  \draw[arc] (a)--(c); \draw[arc] (b)--(c);
+  \draw[arc] (a)--(d); \draw[arc] (c)--(d); \draw[arc] (c)--(e);
+  \draw[arc] (d)--(t); \draw[arc] (e)--(t);
+  \node[font=\scriptsize,below=2pt of t] {$c(t)=5$};
+\end{tikzpicture}
+\end{columns}
+\end{frame}
+\note{\textbf{Part I, slides 4--5: 5 min.} Slide 4 (2 min): the recurrence is the whole
+algorithm. Point at the example: $c(d)=c(a)+c(c)=1+2$, $c(t)=3+2$. Emphasise that time is
+the number of edges, whatever topological order we choose; the order affects only memory.}
+
+\begin{frame}{The Working Set}
+\begin{columns}[c]
+\column{0.50\textwidth}
+In a topological order $x_1,x_2,\dots$, after step $j$ we must keep $c(x_i)$ for
+\[ W_j \;=\; \{\,x_i : i\le j,\ x_i\to x_k \text{ for some } k>j\,\}. \]
+\begin{itemize}
+  \item Memory $=\max_j |W_j|$.
+  \item It depends on the order.
+  \item Pebbling: a \emph{progressive} pebbling (no recomputation) with $\max_j|W_j|+1$
+        pebbles.
+\end{itemize}
+\column{0.46\textwidth}
+\centering
+\begin{tikzpicture}[x=0.75cm]
+  \foreach \i/\l in {1/s,2/a,3/b,4/c,5/d,6/e,7/t} \node[dn] (n\i) at (\i,0) {$\l$};
+  \draw[arc] (n1) to[bend left=40] (n2); \draw[arc] (n1) to[bend left=40] (n3);
+  \draw[arc] (n2) to[bend left=40] (n4); \draw[arc] (n3) to[bend left=40] (n4);
+  \draw[arc] (n2) to[bend left=50] (n5); \draw[arc] (n4) to[bend left=40] (n5);
+  \draw[arc] (n4) to[bend left=50] (n6);
+  \draw[arc] (n5) to[bend left=50] (n7); \draw[arc] (n6) to[bend left=40] (n7);
+  \draw[accent,thick,dashed] (3.5,-0.6) -- (3.5,1.5);
+  \node[font=\scriptsize,accent] at (3.5,-0.85) {after $j=3$};
+  \node[draw=accent,thick,rounded corners,fit=(n2)(n3),inner sep=3pt] {};
+  \node[font=\scriptsize] at (2.5,-1.3) {$W_3=\{a,b\}$};
+\end{tikzpicture}
+\end{columns}
+\vspace{0.3cm}
+\begin{block}{The question of this talk}
+Which order makes the working set small, and which nodes can we avoid storing at all?
+\end{block}
+\end{frame}
+\note{Slide 5 (3 min): define the working set carefully: finished nodes that still feed a
+node ahead. $s$ is not in $W_3$ because both its successors are done. This notion will
+come back one level down, applied to the vertices of $G$ itself; there it is the vertex
+separation, whose minimum is the pathwidth. The pebble game: a node may be pebbled when all its
+predecessors carry pebbles, and pebbles may be removed at any time. Computing each node once
+in a topological order and keeping its count until its last successor is done is a
+progressive pebbling with the working set plus one pebble. Allowing recomputation can save
+pebbles at the cost of time; for counting, time is already the binding cost.}
+
+% ============================================================ PART II
+\begin{frame}{II. The DAG of Pointed Sets}
+\begin{itemize}
+  \item Nodes: pairs $(S,v)$ with $v\in S\subseteq[n]$. \quad (``walked $S$, now standing at $v$'')
+  \item Edges: $(S,v)\to(S\cup\{w\},\,w)$ for every edge $vw$ of $G$ with $w\notin S$.
+  \item Source $s\to(\{v\},v)$ for all $v$; \quad $([n],v)\to t$ for all $v$.
+\end{itemize}
+\vspace{0.2cm}
+\begin{block}{Correspondence}
+$s$--$t$ paths $\;\longleftrightarrow\;$ \emph{directed} Hamiltonian paths $v_1v_2\cdots v_n$ of $G$:
+\[ s\to(\{v_1\},v_1)\to(\{v_1,v_2\},v_2)\to\cdots\to([n],v_n)\to t. \]
+Each undirected path is traversed in two directions ($n\ge 2$), so
+\[ |\Ham(G)| \;=\; c(t)/2 . \]
+\end{block}
+\end{frame}
+\note{\textbf{Part II, slides 6--9: 8 min.} Slide 6 (2 min): the node remembers which
+vertices have been used and where we stand. The path is built in the order it is
+walked. The bijection is immediate; the factor 2 comes from reversal and needs
+$n\ge2$.}
+
+\begin{frame}{Example: the Path $a$--$b$--$c$}
+\centering
+\begin{tikzpicture}[x=2.6cm,y=1.05cm]
+  \node[term] (s) at (0,0) {$s$};
+  \node[live] (a)  at (1,1.2)  {$\{a\},a$};
+  \node[dead] (b)  at (1,0)    {$\{b\},b$};
+  \node[live] (c)  at (1,-1.2) {$\{c\},c$};
+  \node[live] (ab2) at (2,1.6)  {$\{a,b\},b$};
+  \node[dead] (ab1) at (2,0.55) {$\{a,b\},a$};
+  \node[dead] (bc3) at (2,-0.55){$\{b,c\},c$};
+  \node[live] (bc2) at (2,-1.6) {$\{b,c\},b$};
+  \node[live] (abc3) at (3,1.0) {$\{a,b,c\},c$};
+  \node[live] (abc1) at (3,-1.0){$\{a,b,c\},a$};
+  \node[term] (t) at (4,0) {$t$};
+  \draw[livearc] (s)--(a); \draw[deadarc] (s)--(b); \draw[livearc] (s)--(c);
+  \draw[livearc] (a)--(ab2); \draw[deadarc] (b)--(ab1); \draw[deadarc] (b)--(bc3);
+  \draw[livearc] (c)--(bc2);
+  \draw[livearc] (ab2)--(abc3); \draw[livearc] (bc2)--(abc1);
+  \draw[livearc] (abc3)--(t); \draw[livearc] (abc1)--(t);
+  \node[font=\scriptsize,right=2pt of t] {$c(t)=2$, \ $|\Ham|=1$};
+\end{tikzpicture}
+
+\vspace{0.2cm}
+{\small Grey nodes are \textbf{dead}: no path to $t$. From $b$, either step leaves the
+other neighbour unreachable.}
+\end{frame}
+\note{Slide 7 (2 min): walk through both live paths, $a,b,c$ and $c,b,a$: two directed
+paths, one undirected. Then point at the grey nodes: $(\{a,b\},a)$ is stuck, since $a$'s
+only neighbour is used; $(\{b\},b)$ is dead because both its successors are. Dead nodes
+cost memory and time and contribute nothing. Keep this picture in mind for Part III.}
+
+\begin{frame}{The Layer Order is Held--Karp}
+\begin{columns}[t]
+\column{0.52\textwidth}
+Order the nodes by $|S|$:
+\[ c(S\cup\{w\},w) = \sum_{\substack{v\in S\\ vw\in E}} c(S,v). \]
+This is the subset DP of Bellman (1962) and Held--Karp (1962), counting instead of
+minimising.
+\begin{itemize}
+  \item nodes: $n\,2^{n-1}$
+  \item working set $\approx$ one layer: layer $k$ has $k\binom nk$ nodes, so about $\frac n2\binom{n}{n/2}$
+\end{itemize}
+\column{0.44\textwidth}
+\begin{alertblock}{At $n=61$}
+\begin{itemize}
+  \item nodes: $61\cdot2^{60}\approx 7.0\cdot10^{19}$
+  \item largest layer: $31\binom{61}{31}\approx 7.2\cdot10^{18}$
+\end{itemize}
+\end{alertblock}
+\begin{exampleblock}{What we actually store at $n=61$}
+peak $5.5\cdot10^{7}$ states (frontier DP with pruning).
+\end{exampleblock}
+\end{columns}
+\end{frame}
+\note{Slide 8 (2 min): this is the textbook DP. Its memory is a full layer. The gap
+between $7\cdot10^{18}$ and $5.5\cdot10^7$ is what the rest of the talk explains. (The
+$5.5\cdot10^7$ is the peak of the 14 Dec 2026 run on the 64-core machine, edge-count
+ordering, pruning on.)}
+
+\begin{frame}{Can a Better Topological Order Help?}
+\begin{itemize}
+  \item Any topological order of the pointed-set DAG must finish every $(S,v)$ before
+        any $(S\cup\{w\},w)$ that it feeds.
+  \item Whatever the order, all reachable nodes are created and every edge is used once.
+  \item The real problem is the \textbf{number of nodes we create}, not the order we
+        visit them in.
+\end{itemize}
+\vspace{0.3cm}
+\begin{block}{Two ways to create fewer nodes}
+\begin{enumerate}
+  \item \textbf{Reject} nodes that cannot reach $t$ (dead nodes).
+  \item \textbf{Merge} nodes that have the same future (same set of completions):
+        their counts can simply be added.
+\end{enumerate}
+\end{block}
+\end{frame}
+\note{Slide 9 (2 min): do not claim a lower bound on the working set over all
+topological orders; the honest statement is that the node count itself is the problem.
+Rejection and merging are the two levers. Merging is how ZDDs and frontier DPs win: two
+nodes whose futures are identical can be one node carrying the sum of the counts.}
+
+% ============================================================ PART III
+\begin{frame}{III. Live and Dead Nodes}
+\begin{definition}
+$(S,v)$ is \textbf{live} if some path from $(S,v)$ reaches $t$, i.e.\ if
+$G\big[(V\setminus S)\cup\{v\}\big]$ has a Hamiltonian path \emph{starting at $v$}.
+\end{definition}
+\begin{itemize}
+  \item Only live nodes contribute to $c(t)$.
+  \item But deciding liveness is as hard as the problem: some $(\{v\},v)$ is live
+        $\iff$ $G$ has a Hamiltonian path (NP-complete for general graphs).
+  \item And it is asked for every node, i.e.\ for a subgraph each time.
+\end{itemize}
+\vspace{0.2cm}
+\begin{alertblock}{So}
+Exact rejection is out of reach. We want \textbf{cheap} tests that reject \emph{many}
+dead nodes, and never a live one.
+\end{alertblock}
+\end{frame}
+\note{\textbf{Part III, slides 10--12: 7 min.} Slide 10 (2 min): the definition is the
+natural one. Be careful with ``NP-complete'': it is for general graphs. For the
+square-sum graphs existence has been checked far beyond our range; the hardness that
+matters is that liveness is asked for every node, i.e.\ about a subgraph each time.}
+
+\begin{frame}{In This DAG, Merging Buys (Almost) Nothing}
+\begin{block}{Observation}
+If $(S,v)$ and $(S',v')$ are live and $S\ne S'$, their sets of completions differ.
+\end{block}
+\textbf{Proof.} A completion of $(S,v)$ is a walk through exactly the vertices of
+$V\setminus S$. If $S\neq S'$ these vertex sets differ, so a nonempty set of completions
+of one cannot equal that of the other. \hfill$\square$
+\vspace{0.3cm}
+\begin{itemize}
+  \item Merging by future can only combine nodes with the \emph{same} $S$: at most a factor
+        $|S|\le n$.
+  \item So in the pointed-set DAG the only real saving is \textbf{rejecting dead nodes},
+        which is the hard part.
+  \item This is a property of the \emph{formulation} (building the path in the order it
+        is walked), not of the problem.
+\end{itemize}
+\end{frame}
+\note{Slide 11 (3 min): the key observation of the first half; take time over it. The
+node $(S,v)$ commits to exactly which vertices remain, so different $S$ means different
+futures. Hence the pointed-set DAG is already nearly reduced: ZDD-style sharing has
+nothing to share. The way out (Part IV) is to change what a node means.}
+
+\begin{frame}{Cheap Partial Tests Already Exist}
+For $(S,v)$, let $H=G\big[(V\setminus S)\cup\{v\}\big]$. A Hamiltonian path of $H$ from $v$
+needs:
+\begin{itemize}
+  \item[(C)] $H$ connected;
+  \item[(D)] every vertex of $H$ other than $v$ has degree $\ge1$ in $H$, and at most one of
+        them has degree~$1$ (it must be the other end).
+\end{itemize}
+\vspace{0.2cm}
+\begin{itemize}
+  \item Both are \textbf{necessary} conditions: failing them proves the node dead.
+  \item Both look only at the \emph{remaining} graph: a short look-ahead.
+  \item They are the pointed-set version of Du's tests (Part V).
+\end{itemize}
+\vspace{0.2cm}
+\begin{block}{But}
+They do not change the node count by more than the fraction of dead nodes. The big
+savings need merging, and merging needs a different formulation.
+\end{block}
+\end{frame}
+\note{Slide 12 (2 min): preview of Part V in the simplest setting. In the example of
+slide 7, $(\{a,b\},a)$ fails (C): $H=\{a,c\}$ with no edge. Keep it short.}
+
+% ============================================================ PART IV
+\begin{frame}{IV. Change What a Node Means}
+\begin{columns}[t]
+\column{0.50\textwidth}
+\textbf{Pointed sets:} build the path \emph{in the order it is walked}.
+\vspace{0.2cm}
+
+\textbf{Frontier DP:} fix an order $\sigma$ of the \emph{vertices of $G$}; process them in
+that order, and decide each edge of $G$ when its later endpoint arrives.
+\begin{itemize}
+  \item After $k$ vertices, a partial solution is a set of disjoint paths
+        (a \emph{linear forest}) on the processed vertices.
+  \item Its pieces are joined up later.
+\end{itemize}
+\column{0.46\textwidth}
+\begin{block}{What changes}
+\begin{itemize}
+  \item a node is now a \emph{partial forest}, not a walked prefix;
+  \item many forests differ only \emph{inside} the processed part;
+  \item they have the same future $\Rightarrow$ merge.
+\end{itemize}
+\end{block}
+\end{columns}
+\end{frame}
+\note{\textbf{Part IV, slides 13--20: 13.5 min, the core of the talk.} Slide 13 (1.5 min):
+contrast the two ways of building the same object. The order $\sigma$ is an order of
+the vertices of $G$, not of the DAG, and not the order in which the path visits them.}
+
+\begin{frame}{Closed Vertices: an Exact Test in $O(1)$}
+\begin{columns}[c]
+\column{0.48\textwidth}
+A processed vertex $u$ is \textbf{closed} when all its neighbours have been processed.
+\begin{itemize}
+  \item Its degree in the final path is now fixed.
+  \item Check it: degree $2$, or $1$ for one of at most two path ends.
+  \item The check is \textbf{exact} for $u$ and \textbf{local}.
+  \item Then $u$ can be \textbf{forgotten}.
+\end{itemize}
+\vspace{0.2cm}
+\textcolor{deadgray}{\rule{8pt}{8pt}} closed \quad
+\textcolor{accent!60}{\rule{8pt}{8pt}} frontier \quad
+\fbox{\rule{0pt}{4pt}\hspace{4pt}} unprocessed
+\column{0.48\textwidth}
+\centering
+\begin{tikzpicture}[x=1.15cm,y=1.15cm]
+  \node[closed] (1) at (0,1) {1}; \node[closed] (2) at (0,0) {2};
+  \node[closed] (3) at (1,1) {3}; \node[front]  (4) at (1,0) {4};
+  \node[front]  (5) at (2,1) {5}; \node[unproc] (6) at (2,0) {6};
+  \node[unproc] (7) at (3,1) {7}; \node[unproc] (8) at (3,0) {8};
+  \draw[ge] (1)--(2); \draw[ge] (3)--(4); \draw[ge] (5)--(6); \draw[ge] (7)--(8);
+  \draw[ge] (1)--(3); \draw[ge] (3)--(5); \draw[ge] (5)--(7);
+  \draw[ge] (2)--(4); \draw[ge] (4)--(6); \draw[ge] (6)--(8);
+  \draw[pe] (1)--(2); \draw[pe] (2)--(4); \draw[pe] (1)--(3); \draw[pe] (3)--(5);
+  \node[font=\scriptsize] at (1.5,-0.75) {$\sigma=1,2,\dots,8$, after $k=5$};
+\end{tikzpicture}
+\end{columns}
+\end{frame}
+\note{Slide 14 (2 min): in the ladder, vertices 1, 2, 3 are closed (all neighbours
+processed), so their degrees are final and checked; 4 and 5 still have unprocessed
+neighbours (6 and 7), so they are on the frontier. The bold edges are one partial
+forest: a single path 4--2--1--3--5 with both ends on the frontier.}
+
+\begin{frame}{The Frontier Is What Must Be Remembered}
+\begin{itemize}
+  \item \textbf{Frontier} after $k$ steps: processed vertices that are not yet closed.
+  \item For each frontier vertex the future needs only:
+  \begin{itemize}
+    \item bare (degree 0), interior (degree 2), or the end of a chain;
+    \item which other end its chain leads to (a pairing);
+    \item the number of path ends already fixed (at most 2).
+  \end{itemize}
+  \item Everything \emph{inside} the closed part is irrelevant to the future.
+\end{itemize}
+\vspace{0.2cm}
+\begin{block}{Consequence}
+The future of a partial forest depends only on its \textbf{frontier pattern}.
+The number of states after step $k$ is bounded by a function of the frontier size
+$|F_k|$ alone, not of $n$.
+\end{block}
+\end{frame}
+\note{Slide 15 (2 min): this is the state of the frontier DP (Pettersson; Minato's ZDD
+frontier method; Knuth's Algorithm E). The pattern is a word over
+\{bare, interior, end\} plus a pairing of chain ends; it is the key we store. Empirically, for these graphs each extra unit of frontier costs a factor of
+about 5--5.5 in states.}
+
+\begin{frame}{Merging: Different Pasts, Same Future}
+\centering
+\begin{tikzpicture}[x=1.0cm,y=1.0cm]
+\begin{scope}[xshift=0cm]
+  \node[closed] (1) at (0,0) {1}; \node[closed] (2) at (0.9,0.55) {2};
+  \node[closed] (3) at (0.9,-0.55) {3}; \node[closed] (4) at (1.8,0) {4};
+  \node[front] (5) at (0,1.15) {5}; \node[front] (6) at (1.8,1.15) {6};
+  \node[unproc] (7) at (0.9,1.75) {7};
+  \draw[ge] (1)--(2); \draw[ge] (1)--(3); \draw[ge] (2)--(3); \draw[ge] (2)--(4);
+  \draw[ge] (3)--(4); \draw[ge] (1)--(5); \draw[ge] (4)--(6); \draw[ge] (5)--(7); \draw[ge] (6)--(7);
+  \draw[pe] (5)--(1)--(2)--(3)--(4)--(6);
+  \node[font=\scriptsize] at (0.9,-1.15) {A: $5,1,2,3,4,6$};
+\end{scope}
+\begin{scope}[xshift=4.0cm]
+  \node[closed] (1) at (0,0) {1}; \node[closed] (2) at (0.9,0.55) {2};
+  \node[closed] (3) at (0.9,-0.55) {3}; \node[closed] (4) at (1.8,0) {4};
+  \node[front] (5) at (0,1.15) {5}; \node[front] (6) at (1.8,1.15) {6};
+  \node[unproc] (7) at (0.9,1.75) {7};
+  \draw[ge] (1)--(2); \draw[ge] (1)--(3); \draw[ge] (2)--(3); \draw[ge] (2)--(4);
+  \draw[ge] (3)--(4); \draw[ge] (1)--(5); \draw[ge] (4)--(6); \draw[ge] (5)--(7); \draw[ge] (6)--(7);
+  \draw[pe] (5)--(1)--(3)--(2)--(4)--(6);
+  \node[font=\scriptsize] at (0.9,-1.15) {B: $5,1,3,2,4,6$};
+\end{scope}
+\begin{scope}[xshift=8.0cm]
+  \node[closed] (1) at (0,0) {1}; \node[closed] (2) at (0.9,0.55) {2};
+  \node[closed] (3) at (0.9,-0.55) {3}; \node[closed] (4) at (1.8,0) {4};
+  \node[front] (5) at (0,1.15) {5}; \node[front] (6) at (1.8,1.15) {6};
+  \node[unproc] (7) at (0.9,1.75) {7};
+  \draw[ge] (1)--(2); \draw[ge] (1)--(3); \draw[ge] (2)--(3); \draw[ge] (2)--(4);
+  \draw[ge] (3)--(4); \draw[ge] (1)--(5); \draw[ge] (4)--(6); \draw[ge] (5)--(7); \draw[ge] (6)--(7);
+  \draw[pe] (5)--(1)--(2)--(4)--(6);
+  \node[font=\scriptsize] at (0.9,-1.15) {C: $3$ closed, degree $0$};
+\end{scope}
+\end{tikzpicture}
+
+\vspace{0.3cm}
+\begin{itemize}
+  \item $\sigma=1,\dots,7$, after $k=6$: vertices $1$--$4$ are closed, $5$ and $6$ form the frontier.
+  \item A and B differ inside the closed part, but both read ``$5$ and $6$ are the two ends of one
+        chain'': same completions, so they become \textbf{one state} with count $2$.
+  \item C is rejected by the closed-vertex test: $3$ can no longer get an edge.
+  \item The pointed-set DAG could not merge A and B (slide 11): its nodes record the walked prefix.
+\end{itemize}
+\end{frame}
+\note{Slide 16 (2 min): the graph is $K_4$ minus the edge $14$ on the closed vertices, with
+pendant edges to the frontier vertices 5 and 6, which still need vertex 7. A and B are the two
+ways through $\{1,2,3,4\}$ from 1 to 4; whatever happens later, each completes in exactly the
+same ways, so the DP stores one key with count 2. C left vertex 3 untouched although all its
+neighbours are processed, so it is rejected at once. In the pointed-set DAG, A and B are
+different walks, and the walk order cannot even start at a frontier vertex in the middle.}
+
+\begin{frame}{Vertex Separation and Pathwidth}
+\begin{block}{Definition}
+For an order $\sigma$ of $V(G)$:
+\[ \vs(\sigma) = \max_k \big|\{\,u\le_\sigma k : u \text{ has a neighbour after } k\,\}\big|
+               = \max_k |F_k|. \]
+\end{block}
+\begin{itemize}
+  \item $\vs(\sigma)$ is the \textbf{working set of $\sigma$ on $G$}: the definition of
+        slide 5, one level down.
+  \item $\min_\sigma \vs(\sigma) = \pw(G)$, the \textbf{pathwidth} (Kinnersley 1992; next slide).
+  \item The state count, i.e.\ the working set of the state DAG, is exponential in
+        $\vs(\sigma)$, not in $n$.
+\end{itemize}
+\vspace{0.2cm}
+\begin{alertblock}{Two levels of working set}
+working set of $\sigma$ on $G$ \ (vertices) \ $\Longrightarrow$ \ working set of the
+state DAG \ (states).
+\end{alertblock}
+\end{frame}
+\note{Slide 17 (2 min): the same notion twice. A small working set of $\sigma$ on $G$
+means few frontier vertices, hence few patterns, hence a small working set of the DAG of
+states. Kinnersley's theorem identifies the minimum vertex separation with the pathwidth.}
+
+\begin{frame}{Pathwidth and Treewidth in One Slide}
+Robertson and Seymour (Graph Minors I, II) measure how \textbf{path-like} or
+\textbf{tree-like} a graph is by covering its vertices with \emph{bags}:
+\begin{itemize}
+  \item \textbf{Path decomposition}: bags $X_1,\dots,X_r\subseteq V$ in a row; every edge lies in
+        some bag, and the bags containing a vertex are consecutive. Width
+        $=\max_i|X_i|-1$; \ $\pw(G)$ = least width.
+  \item \textbf{Tree decomposition}: the same with the bags on a tree (each vertex's bags form a
+        subtree); \ $\mathrm{tw}(G)\le\pw(G)$.
+\end{itemize}
+\vspace{0.1cm}
+\begin{columns}[c]
+\column{0.50\textwidth}
+\textbf{From an order $\sigma$:} \ $X_k = F_{k-1}\cup\{\sigma_k\}$, the frontier plus the
+vertex being introduced, is a path decomposition of width $\vs(\sigma)$.
+Kinnersley (1992): the best widths agree, $\min_\sigma\vs(\sigma)=\pw(G)$.
+\column{0.46\textwidth}
+\centering
+\begin{tikzpicture}[x=0.62cm,y=0.62cm,every node/.style={font=\tiny}]
+  \foreach \k/\b in {1/{1},2/{1,2},3/{1,2,3},4/{2,3,4},5/{3,4,5},6/{4,5,6},7/{5,6,7},8/{6,7,8}}
+    \node[draw=midblue,fill=lightblue!50,rounded corners=1pt,inner sep=1.5pt,minimum height=11pt] (b\k) at (\k*1.45,0) {\b};
+  \foreach \k [evaluate=\k as \j using int(\k+1)] in {1,...,7} \draw[midblue] (b\k)--(b\j);
+  \node at (6.5,-0.9) {the ladder of slide 14, $\sigma=1,\dots,8$: width $2$};
+\end{tikzpicture}
+\end{columns}
+\vspace{0.2cm}
+{\small Vertex separation is older: Lengauer (1981) shows pebbling a DAG without recomputation
+is a vertex-separation game; Kinnersley (1992) identifies it with pathwidth.}
+\end{frame}
+\note{Slide 18 (1.5 min): for an audience that has not met pathwidth. The point is only that the
+explicit notion we built (the frontier of an order) is the same as the standard one: bag $k$
+is the frontier just before step $k$ plus the vertex being introduced. That is also why the
+code needs $\pw+1$ slots during a step. Treewidth gets one sentence: the bags sit on a tree
+instead of a path; it is never larger, and for $\Gn$ it is smaller (open question, slide 28).
+Lengauer (Acta Inform.\ 16, 1981), Theorem 2: a DAG $G$ has a progressive black--white pebbling
+(white pebbles are nondeterministic guesses, verified later) with $K$ pebbles iff his
+\emph{vertex separator game} on $G_u$ has cost at most $K-1$. Here $G_u$ joins the immediate
+predecessors of every node into a clique and forgets directions. In the game the vertices are
+pebbled in some order; the cut after a move is the set of unpebbled vertices adjacent to
+pebbled ones, so the order is the pebbling. His cut is the frontier seen from the
+\emph{unprocessed} side, Knuth's E+ frontier (slide 26), and he notes that reversing the order
+changes the cost in general. He proves both games NP-complete.}
+
+\begin{frame}{Why Minimum Pathwidth: Reject as Early as Possible}
+\begin{itemize}
+  \item A vertex can be checked exactly, at cost $O(1)$, as soon as it is closed.
+  \item Until then its state must be carried: it is on the frontier.
+  \item So the frontier is exactly \textbf{the set of vertices whose check is still
+        deferred}.
+\end{itemize}
+\vspace{0.3cm}
+\begin{block}{Message}
+An order of minimum pathwidth is an order that keeps the number of not-yet-checkable
+vertices as small as possible at every moment: \textbf{cheap exact rejection, as early as
+the graph allows}.
+\end{block}
+\vspace{0.2cm}
+{\small Liveness of a state is still hard; what pathwidth buys is that every \emph{local}
+constraint is checked, and forgotten, promptly.}
+\end{frame}
+\note{Slide 19 (1.5 min): this is the thesis restated with the vocabulary now in place.
+Be precise: pathwidth does not make liveness easy. It makes the local degree test fire
+early for every vertex, and it bounds how much has to be remembered while waiting.}
+
+\begin{frame}{Numbers for $\Gn$}
+\begin{columns}[t]
+\column{0.40\textwidth}
+\centering
+{\small
+\begin{tabular}{rr}
+\toprule
+$n$ & $\pw(\Gn)$\\
+\midrule
+30 & 5\\
+40 & 7\\
+50 & 9\\
+57 & 11\\
+58 & 12\\
+60 & 13\\
+61--74 & 14\\
+75--76 & 15\\
+77 & 16\\
+\bottomrule
+\end{tabular}}
+\column{0.56\textwidth}
+\begin{itemize}
+  \item roughly $\pw\approx n/5$, against $n$ for Held--Karp;
+  \item each unit of width costs about $5$--$5.5\times$ in states (empirical);
+  \item $n=61$: Held--Karp largest layer $\approx7\cdot10^{18}$; frontier DP peak
+        $9.6\cdot10^{7}$ without pruning, $5.5\cdot10^{7}$ with.
+\end{itemize}
+\end{columns}
+\end{frame}
+\note{Slide 20 (1.5 min): pathwidth values are exact (computed by Kobayashi's algorithm).
+The $n=61$ peaks are measured with the edge-count ordering (M3, unpruned: $95.5$M;
+64-core machine, pruned: $54.6$M). With that ordering pruning cuts the peak only $1.75\times$;
+with the work-model ordering of slide 24 it is $4.8\times$: the effect depends on the order. Transition: frontier states can still be dead.}
+
+% ============================================================ PART V
+\begin{frame}{V. Frontier States Can Still Be Dead}
+\begin{itemize}
+  \item The closed-vertex test only fires when a vertex closes.
+  \item A pattern may already be impossible to complete:
+  \begin{itemize}
+    \item the unprocessed part is cut off by interior frontier vertices;
+    \item too many vertices are forced to be path ends;
+    \item an unprocessed vertex has no usable neighbour left.
+  \end{itemize}
+  \item Without a test, such a state lives on, spawns successors, and dies later.
+\end{itemize}
+\vspace{0.3cm}
+\begin{block}{Exact liveness is still hard}
+We want a \textbf{short look-ahead}: conditions on the frontier pattern and the fixed
+remaining graph that are \emph{necessary} for completion and cheap to check.
+\end{block}
+\end{frame}
+\note{\textbf{Part V, slides 21--24: 7 min.} Slide 21 (1.5 min): the dead states of Part
+III have not gone away; they now appear as frontier patterns. Each surviving dead state
+costs its whole subtree of successors.}
+
+\begin{frame}{Du's Tests}
+After step $k$, let $U$ be the unprocessed vertices and $N$ the frontier vertices that
+are not interior.
+\begin{itemize}
+  \item[(C)] \textbf{Connectivity.} The graph on $N\cup U$ formed by the edges of $G$ inside
+        $U$, the edges between $N$ and $U$, and one link joining the two ends of each
+        frontier chain, must be connected.
+  \item[(D)] \textbf{Degrees.} Count the forced path ends: ends already fixed, bare
+        frontier vertices with a single unprocessed neighbour, and unprocessed vertices with
+        a single usable neighbour. There must be at most $2$, and no unprocessed vertex may
+        have none.
+\end{itemize}
+\vspace{0.2cm}
+\begin{itemize}
+  \item Both are necessary for completion $\Rightarrow$ dropping a failing state never
+        changes the count.
+  \item Both use only the pattern and tables precomputed per step.
+\end{itemize}
+{\small After Zhao Hui Du (\zh{杜朝晖}), \texttt{path4.cpp}.}
+\end{frame}
+\note{Slide 22 (2 min): these are exactly the tests (C) and (D) of slide 12, in frontier
+form. The connectivity test uses a per-step union--find of $U$ precomputed once; per
+state it is a small fixed-point over bit masks. Du's program ran the DP over the order
+$n,n-1,\dots,1$; our contribution was to combine the tests with optimal orders.}
+
+\begin{frame}{Look-Ahead, Proved Sound}
+\begin{columns}[t]
+\column{0.50\textwidth}
+\begin{itemize}
+  \item Exact liveness = look ahead over \emph{all} completions (hard).
+  \item Du's tests = look ahead only at the \textbf{shape} of the remaining graph.
+  \item The closed-vertex test = no look-ahead at all.
+\end{itemize}
+\column{0.46\textwidth}
+\begin{block}{Formalised in Lean 4}
+An abstract model of the DP, with the closed-vertex test and both of Du's tests, counts
+exactly the Hamiltonian paths (and cycles) for $n\ge2$.
+\end{block}
+\end{columns}
+\vspace{0.3cm}
+\begin{alertblock}{Not free}
+The tests cost time per state; at small $n$ they cost more than they save.
+Their payoff grows with $n$.
+\end{alertblock}
+\end{frame}
+\note{Slide 23 (1.5 min): place the three tests on a scale of look-ahead. The Lean
+development proves soundness: dropping states that fail the tests does not change the
+count. Mention the honest caveat: on the M3 at $n\le56$ pruning was a net loss in CPU
+time; at $n=61$ it is a large win.}
+
+\begin{frame}{Effect of the Look-Ahead: $n=61$}
+\begin{columns}[c]
+\column{0.58\textwidth}
+\begin{tikzpicture}
+\begin{semilogyaxis}[width=8.6cm,height=5.6cm,xlabel={step},ylabel={states},
+  xmin=0,xmax=60,ymin=1,ymax=2e9,legend pos=north west,legend style={font=\scriptsize},
+  tick label style={font=\scriptsize},label style={font=\small}]
+\addplot[accent,thick] coordinates {(21,1000000) (22,2000000) (23,2000000) (24,4000000) (25,11000000) (26,16000000) (27,21000000) (28,32000000) (29,42000000) (30,57000000) (31,66000000) (32,123000000) (33,209000000) (34,268000000) (35,408000000) (36,577000000) (37,590000000) (38,621000000) (39,659000000) (40,690000000) (41,702000000) (42,146000000) (43,139000000) (44,145000000) (45,142000000) (46,142000000) (47,141000000) (48,141000000) (49,256000000) (50,23000000) (51,26000000) (52,49000000) (53,67000000) (54,4000000) (55,1000000)};
+\addlegendentry{no pruning}
+\addplot[dkgreen,thick] coordinates {(0,1) (1,2) (2,4) (3,8) (4,14) (5,25) (6,48) (7,96) (8,326) (9,630) (10,1148) (11,2366) (12,4732) (13,13989) (14,20835) (15,40314) (16,69480) (17,88272) (18,159257) (19,250061) (20,300217) (21,527554) (22,929567) (23,1118554) (24,1805300) (25,4149708) (26,5822318) (27,8002940) (28,9605265) (29,10283099) (30,17252682) (31,20289550) (32,33512752) (33,58895581) (34,61329123) (35,90796549) (36,137699386) (37,130698555) (38,137727725) (39,132834427) (40,140665856) (41,144915294) (42,39260853) (43,41492651) (44,39062506) (45,34873340) (46,37892297) (47,34479218) (48,38509460) (49,64887568) (50,6644370) (51,7676713) (52,9244921) (53,11022968) (54,919933) (55,305215) (56,4502) (57,1064) (58,306) (59,79) (60,1)};
+\addlegendentry{Du's tests}
+\end{semilogyaxis}
+\end{tikzpicture}
+\column{0.38\textwidth}
+Same ordering (work-model optimum), same machine (M3 Pro, earlier build):
+\begin{itemize}
+  \item peak states: $4.8\times$ fewer
+  \item total states: $4.3\times$ fewer
+  \item time: $4.2\times$ faster\\ (1177\,s $\to$ 282\,s)
+\end{itemize}
+{\scriptsize Unpruned counts are logged to the nearest $10^6$; steps before 21 are below that.}
+\end{columns}
+\end{frame}
+\note{Slide 24 (2 min): the curves have the same shape; the look-ahead removes most of
+the states at the expensive middle steps. The time ratio is close to the total-states
+ratio, as expected when time is proportional to work.}
+
+% ============================================================ PART VI
+\begin{frame}{VI. Choosing Among Optimal Orders}
+\begin{itemize}
+  \item Many orders have width $\pw(G)$, and their state counts still differ by
+        $1.4$--$3\times$.
+  \item Kobayashi's relevant-set DP (2015) is a \emph{decision} procedure: is $\pw\le k$?
+  \item \textbf{Our improvement:} a step's cost does not depend on $k$, so $\pw$ is a
+        \emph{min-bottleneck path} in the DAG of sets: one Dijkstra-style search finds it,
+        with no $k$ supplied.
+  \item Keeping the whole optimal layer gives a DAG whose source--sink paths are
+        $\pw$-optimal orders ($2.2\cdot10^{33}$ of them for $n=61$).
+  \item A Pareto-label DP over that DAG minimises a \textbf{second cost} exactly
+        (e.g.\ predicted DP edges): $n=75$, $0.8$\,s for $\pw$, $22$\,s for the optimum.
+\end{itemize}
+\vspace{0.2cm}
+{\small Caveat: the DAG is a strict subfamily of all optimal orders (it costs
+$0.3$--$1.7\%$ at small $n$).}
+\end{frame}
+\note{\textbf{Part VI, slides 25--26: 3 min.} Slide 25 (2.5 min): minimum pathwidth fixes the
+exponent; the constant still depends on which optimal order we take. One sentence on
+the algorithm: Kobayashi's DP only answers ``is $\pw\le k$?''; turning it into a single
+bottleneck (Dijkstra-style) search, and keeping the optimal layer, is what gives both the
+exact $\pw$ and the family of optimal orders to optimise over. The details are in the
+pathwidth paper and talk. Do not oversell the DAG: it is a strict subfamily of the
+optimal orders.}
+
+\begin{frame}{Aside: the Same Separators, Seen from the Other Side}
+\begin{itemize}
+  \item Knuth's Algorithm E+ (pre-fascicle 8a) is the same frontier DP, with the frontier
+        on the \emph{unprocessed} side.
+  \item Under the reversed order it passes through exactly our separators; its states
+        describe the other side of each cut.
+  \item Which side has fewer states depends on the graph and the cut: for $\Gn$, E+ is
+        ahead at some $n$ and behind at others.
+\end{itemize}
+\vspace{0.2cm}
+\begin{block}{Open}
+Choose, per cut, which side to enumerate; meet in the middle and join.
+\end{block}
+\end{frame}
+\note{Slide 26 (1.5 min): optional. The duality: Knuth's frontier for a prefix $S$ under
+$\pi$ is our frontier for $V\setminus S$ under the reverse of $\pi$. Knuth's frontier is the
+cut of Lengauer's vertex separator game (1981). E+ has no pruning;
+it gets the counts of every prefix graph for free.}
+
+% ============================================================ PART VII
+\begin{frame}{VII. Results}
+\begin{columns}[t]
+\column{0.58\textwidth}
+\centering
+{\scriptsize
+\begin{tabular}{rrrr}
+\toprule
+$n$ & $\pw$ & $|\Ham(\Gn)|$ & time (64 cores)\\
+\midrule
+61 & 14 & 3{,}711{,}439{,}128{,}718 & 34\,s\\
+70 & 14 & 12{,}684{,}480{,}251{,}402{,}254 & 105\,s\\
+74 & 14 & 2{,}176{,}025{,}661{,}130{,}535{,}741 & 200\,s\\
+75 & 15 & 9{,}231{,}885{,}593{,}047{,}053{,}408 & 392\,s\\
+76 & 15 & 28{,}772{,}434{,}214{,}332{,}904{,}622 & 742\,s\\
+77 & 16 & 98{,}510{,}838{,}812{,}245{,}048{,}911 & 2784\,s$^*$\\
+\bottomrule
+\end{tabular}}
+
+{\tiny $^*$earlier build. Times exclude the ordering ($\le7$\,s).}
+\column{0.38\textwidth}
+\begin{itemize}
+  \item all values to $n=77$ (A071983)
+  \item Hamiltonian cycles to $n=75$ (A071984; new for $68$--$75$)
+  \item $n\ge75$ confirmed by two optimal orders
+\end{itemize}
+\end{columns}
+\end{frame}
+\note{\textbf{Part VII, slides 27--30: 4 min.} Slide 27 (1.5 min): times from the 14 Dec
+2026 run on the shared 64-core machine; $n=77$ from the earlier build. The point is the
+counts, and that they are confirmed by independent optimal orders.}
+
+\begin{frame}{Open Questions}
+\begin{itemize}
+  \item \textbf{Stronger cheap look-ahead.} Degree-sequence or 2-factor relaxations of
+        liveness? A matching test on the remaining graph?
+  \item \textbf{Which side of each cut} to enumerate, and how to join the two.
+  \item \textbf{Treewidth} is smaller for $\Gn$; can a tree DP's join step pay off here?
+  \item \textbf{Growth rate} of $|\Ham(\Gn)|$: the counts are consistent with the
+        asymptotic predictions of the companion paper; can they be proved?
+\end{itemize}
+\end{frame}
+\note{Slide 28 (1 min): pick one or two according to the audience.}
+
+\begin{frame}{Summary}
+\begin{enumerate}
+  \item Counting Hamiltonian paths = counting $s$--$t$ paths in the pointed-set DAG.
+  \item Memory is the working set; only live nodes matter.
+  \item In that DAG, live nodes never share a future: rejection is the only saving, and
+        exact rejection is hard.
+  \item Process the vertices of $G$ in an order $\sigma$ instead: a vertex is checked
+        exactly, in $O(1)$, once closed, and states merge by frontier pattern.
+  \item Minimum pathwidth = the order that defers these checks least.
+  \item Du's tests add a short look-ahead: $4\times$ at $n=61$.
+\end{enumerate}
+\vspace{0.3cm}
+\begin{block}{}
+\centering Pathwidth measures how long a cheap, exact rejection test has to wait.
+\end{block}
+\end{frame}
+\note{Slide 29 (1 min): read the six lines; end on the boxed sentence.}
+
+\begin{frame}{References}
+\scriptsize
+\begin{itemize}
+  \item R.~Bellman, Dynamic programming treatment of the travelling salesman problem,
+        \emph{J.\ ACM} 9 (1962).
+  \item M.~Held and R.~M.~Karp, A dynamic programming approach to sequencing problems,
+        \emph{J.\ SIAM} 10 (1962).
+  \item N.~Robertson and P.~D.~Seymour, Graph minors I: Excluding a forest, \emph{JCTB} 35 (1983);
+        II: Algorithmic aspects of tree-width, \emph{J.\ Algorithms} 7 (1986).
+  \item T.~Lengauer, Black-white pebbles and graph separation, \emph{Acta Inform.} 16 (1981) 465--475.
+  \item N.~G.~Kinnersley, The vertex separation number of a graph equals its path-width,
+        \emph{Inform.\ Process.\ Lett.} 42 (1992).
+  \item Y.~Kobayashi, Computing the pathwidth of directed graphs with small vertex cover,
+        \emph{Inform.\ Process.\ Lett.} 115 (2015).
+  \item S.~Minato, Zero-suppressed BDDs for set manipulation in combinatorial problems,
+        DAC 1993; T.~Inoue et al., Graphillion, \emph{STTT} (2016).
+  \item D.~E.~Knuth, \emph{TAOCP} Vol.~4, Pre-Fascicle 8A: Hamiltonian paths and cycles (2025).
+  \item Zhao Hui Du (\zh{杜朝晖}), \texttt{path4.cpp}.
+  \item OEIS A071983, A071984.
+\end{itemize}
+\end{frame}
+\note{Slide 30: leave up during questions. The full list is in the paper's bibliography
+(\texttt{square\_sum.bib}).}
+
+\end{document}
