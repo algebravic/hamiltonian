@@ -1,0 +1,8 @@
+bash-5.3$ time ./path4
+search size 305244
+204853870
+
+real    154m51.951s
+user    139m21.249s
+sys     1m7.411s
+bash-5.3$ 
