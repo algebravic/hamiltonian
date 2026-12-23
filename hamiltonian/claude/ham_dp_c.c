@@ -251,7 +251,7 @@ static inline int label_count_ref(wkey_t key, int fs, int8_t lbl)
         if (((key >> (4*i)) & 0xFu) == t) c++;
     return c;
 }
-static inline int8_t label_max(wkey_t key, int fs)
+static inline int8_t label_max_ref(wkey_t key, int fs)
 {
     int8_t mx = 0;
     for (int i = 0; i < fs; i++) {
@@ -393,72 +393,103 @@ static inline int dangling_ends_ref(wkey_t key, int fs) {
 /* ======================================================================
    Fast key primitives (doc/fast_transition_design.md §2.1).
    Bit-parallel versions of canon, dangling_ends, label_count and
-   label_rename on the u64 key of the key16 build (16 nibbles).  They give
+   label_rename (and label_max) on the working key: u64 (16 nibbles) in
+   key16, u128 in key17.  They give
    the same results as the *_ref versions on every key whose nibbles are
    valid encodings (1 = interior, 2 = bare, 3..15 = labels); slots >= fs
    are ignored by both.  sm_set_kernel(0) selects the reference versions
-   (ham_count --sm-kernel ref).  key17 (u128 keys) uses the reference
-   versions until its port (design §2.7).
+   (ham_count --sm-kernel ref), in both builds.
    ====================================================================== */
 static int sm_kernel_fast = 1;
 void sm_set_kernel(int fast) { sm_kernel_fast = fast ? 1 : 0; }
 int  sm_get_kernel(void)     { return sm_kernel_fast; }
 
-#ifndef HAM_KEY17
-#define KF_ONES UINT64_C(0x1111111111111111)
-#define KF_L7   UINT64_C(0x7777777777777777)
-#define KF_H8   UINT64_C(0x8888888888888888)
-#define KF_5    UINT64_C(0x5555555555555555)
+/* Width-dependent helpers: the same nibble identities on a u64 (key16, 16
+   slots) or a u128 (key17, up to 17 slots); doc/Designs/key17_fast_kernel_design.md. */
+#ifdef HAM_KEY17
+#define KF_REP(c)  ((((wkey_t)(c)) << 64) | (wkey_t)(c))
+#define KF_NIBS    32
+static inline int kf_ctz(wkey_t x) {
+    u64 lo = (u64)x;
+    return lo ? __builtin_ctzll(lo) : 64 + __builtin_ctzll((u64)(x >> 64));
+}
+static inline int kf_popcount(wkey_t x) {
+    return __builtin_popcountll((u64)x) + __builtin_popcountll((u64)(x >> 64));
+}
+#else
+#define KF_REP(c)  ((wkey_t)(c))
+#define KF_NIBS    16
+static inline int kf_ctz(wkey_t x)      { return __builtin_ctzll(x); }
+static inline int kf_popcount(wkey_t x) { return __builtin_popcountll(x); }
+#endif
+#define KF_ONES KF_REP(UINT64_C(0x1111111111111111))
+#define KF_L7   KF_REP(UINT64_C(0x7777777777777777))
+#define KF_H8   KF_REP(UINT64_C(0x8888888888888888))
+#define KF_5    KF_REP(UINT64_C(0x5555555555555555))
 /* all bits of the first fs nibbles */
-static inline u64 kf_slots(int fs) {
-    return fs >= 16 ? ~(u64)0 : (((u64)1 << (4*fs)) - 1);
+static inline wkey_t kf_slots(int fs) {
+    return fs >= KF_NIBS ? ~(wkey_t)0 : (((wkey_t)1 << (4*fs)) - 1);
 }
 /* high bit of every zero nibble of x (exact: (x & L7) + L7 cannot carry
    from one nibble into the next)                                        */
-static inline u64 kf_zero(u64 x) { return ~(((x & KF_L7) + KF_L7) | x | KF_L7) & KF_H8; }
+static inline wkey_t kf_zero(wkey_t x) { return ~(((x & KF_L7) + KF_L7) | x | KF_L7) & KF_H8; }
 /* high bit of every nibble >= 3 (a chain label): low 3 bits + 5 >= 8, or bit 3 set */
-static inline u64 kf_label(u64 k) { return (((k & KF_L7) + KF_5) | k) & KF_H8; }
-/* high bits -> whole nibbles */
-static inline u64 kf_spread(u64 h) { return (h >> 3) * 0xF; }
-
-static inline int label_count_fast(u64 key, int fs, int8_t lbl) {
-    return __builtin_popcountll(kf_zero(key ^ ((u64)enc_v(lbl) * KF_ONES)) & kf_slots(fs));
+static inline wkey_t kf_label(wkey_t k) { return (((k & KF_L7) + KF_5) | k) & KF_H8; }
+/* high bits -> whole nibbles (each nibble of h >> 3 is 0 or 1): 15·x as (x << 4) - x,
+   which avoids a 128-bit multiply in key17                              */
+static inline wkey_t kf_spread(wkey_t h) { wkey_t x = h >> 3; return (x << 4) - x; }
+/* v (< 16) in every nibble: a 64-bit multiply, then repeated in key17 */
+static inline wkey_t kf_bcast(unsigned v) { return KF_REP((u64)v * UINT64_C(0x1111111111111111)); }
+/* slots (high bits) among the first fs holding encoded value v */
+static inline wkey_t kf_eq(wkey_t key, unsigned v, int fs) {
+    return kf_zero(key ^ kf_bcast(v)) & kf_slots(fs);
 }
-static inline u64 label_rename_fast(u64 key, int fs, int8_t old_lbl, int8_t new_lbl) {
-    u64 m = kf_spread(kf_zero(key ^ ((u64)enc_v(old_lbl) * KF_ONES)) & kf_slots(fs));
-    return (key & ~m) | (((u64)enc_v(new_lbl) * KF_ONES) & m);
+
+static inline int label_count_fast(wkey_t key, int fs, int8_t lbl) {
+    return kf_popcount(kf_eq(key, enc_v(lbl), fs));
+}
+static inline wkey_t label_rename_fast(wkey_t key, int fs, int8_t old_lbl, int8_t new_lbl) {
+    wkey_t m = kf_spread(kf_eq(key, enc_v(old_lbl), fs));
+    return (key & ~m) | (kf_bcast(enc_v(new_lbl)) & m);
+}
+/* Largest label among the first fs slots (0 if none), as label_max_ref:
+   test v = MAX_LABEL, MAX_LABEL-1, ... and stop at the first present.   */
+static inline int8_t label_max_fast(wkey_t key, int fs) {
+    for (int v = MAX_LABEL; v >= 1; v--)
+        if (kf_eq(key, enc_v((int8_t)v), fs)) return (int8_t)v;
+    return 0;
 }
 /* Labels renumbered 1, 2, ... in order of first occurrence: take the lowest
    remaining label slot, give every slot with that label the next value.
    One iteration per distinct label; slots >= fs are cleared (as canon_ref). */
-static inline u64 canon_fast(u64 key, int fs) {
-    u64 sm  = kf_slots(fs);
-    u64 lm  = kf_label(key) & sm;
-    u64 out = key & sm & ~kf_spread(lm);
-    u64 nxt = enc_v(1);
+static inline wkey_t canon_fast(wkey_t key, int fs) {
+    wkey_t sm  = kf_slots(fs);
+    wkey_t lm  = kf_label(key) & sm;
+    wkey_t out = key & sm & ~kf_spread(lm);
+    unsigned nxt = enc_v(1);
     while (lm) {
-        int p = __builtin_ctzll(lm) - 3;                 /* nibble's low bit */
-        u64 v = (key >> p) & 0xF;
-        u64 eq = kf_zero(key ^ (v * KF_ONES)) & sm;      /* slots holding v  */
+        int p = kf_ctz(lm) - 3;                          /* nibble's low bit */
+        unsigned v = (unsigned)(key >> p) & 0xF;
+        wkey_t eq = kf_zero(key ^ kf_bcast(v)) & sm;     /* slots holding v  */
         if (nxt > enc_v(MAX_LABEL)) {
             fprintf(stderr, "FATAL: canon() label overflow at fs=%d — more than %d "
                     "distinct path segments in frontier. File a bug.\n", fs, MAX_LABEL);
             abort();
         }
-        out |= (nxt * KF_ONES) & kf_spread(eq);
+        out |= kf_bcast(nxt) & kf_spread(eq);
         lm &= ~eq;
         nxt++;
     }
     return out;
 }
 /* Number of labels occurring exactly once among the first fs slots. */
-static inline int dangling_ends_fast(u64 key, int fs) {
-    u64 sm = kf_slots(fs);
-    u64 lm = kf_label(key) & sm;
+static inline int dangling_ends_fast(wkey_t key, int fs) {
+    wkey_t sm = kf_slots(fs);
+    wkey_t lm = kf_label(key) & sm;
     int single = 0;
     while (lm) {
-        int p = __builtin_ctzll(lm) - 3;
-        u64 eq = kf_zero(key ^ (((key >> p) & 0xF) * KF_ONES)) & sm;
+        int p = kf_ctz(lm) - 3;
+        wkey_t eq = kf_zero(key ^ kf_bcast((unsigned)(key >> p) & 0xF)) & sm;
         single += !(eq & (eq - 1));
         lm &= ~eq;
     }
@@ -469,15 +500,19 @@ static inline int    label_count(wkey_t k, int fs, int8_t l)              { retu
 static inline wkey_t label_rename(wkey_t k, int fs, int8_t a, int8_t b)   { return KF_PICK(label_rename_fast(k, fs, a, b), label_rename_ref(k, fs, a, b)); }
 static inline wkey_t canon(wkey_t k, int fs)                              { return KF_PICK(canon_fast(k, fs), canon_ref(k, fs)); }
 static inline int    dangling_ends(wkey_t k, int fs)                      { return KF_PICK(dangling_ends_fast(k, fs), dangling_ends_ref(k, fs)); }
+static inline int8_t label_max(wkey_t k, int fs)                          { return KF_PICK(label_max_fast(k, fs), label_max_ref(k, fs)); }
 
 /* Self-test (pytest: tests/test_fast_kernel.py).  Exhaustive over every key
    of fs <= max_fs slots with nibbles in {1, 2, 3, ..., 2 + max_lab}, then
-   n_random random keys of 9..16 slots with nibbles in 1..15.  Returns the
-   number of disagreements; *checked = keys compared.                    */
-static int kf_check(u64 k, int fs, int max_lab) {
+   n_random random keys of 9..KF_MAXFS slots with valid nibbles (labels up to
+   MAX_LABEL) and junk above slot fs.  Returns the number of disagreements;
+   *checked = keys compared.                                             */
+#define KF_MAXFS MAX_FS_FAST
+static int kf_check(wkey_t k, int fs, int max_lab) {
     int bad = 0;
     bad += canon_fast(k, fs) != canon_ref(k, fs);
     bad += dangling_ends_fast(k, fs) != dangling_ends_ref(k, fs);
+    bad += label_max_fast(k, fs) != label_max_ref(k, fs);
     for (int a = 1; a <= max_lab; a++) {
         bad += label_count_fast(k, fs, (int8_t)a) != label_count_ref(k, fs, (int8_t)a);
         int b = 1 + (a % max_lab);
@@ -489,44 +524,39 @@ static int kf_check(u64 k, int fs, int max_lab) {
 int sm_kernel_selftest(int max_fs, int max_lab, uint64_t seed, uint64_t n_random,
                        uint64_t *checked) {
     long bad = 0; u64 cnt = 0;
+    if (max_lab > MAX_LABEL) max_lab = MAX_LABEL;
+    if (max_fs > KF_MAXFS) max_fs = KF_MAXFS;
     int A = 2 + max_lab;                         /* alphabet: nibbles 1..A */
     for (int fs = 1; fs <= max_fs; fs++) {
         u64 total = 1;
         for (int i = 0; i < fs; i++) total *= (u64)A;
         for (u64 c = 0; c < total; c++) {
-            u64 k = 0, t = c;
-            for (int i = 0; i < fs; i++) { k |= (1 + t % A) << (4*i); t /= A; }
+            wkey_t k = 0; u64 t = c;
+            for (int i = 0; i < fs; i++) { k |= (wkey_t)(1 + t % A) << (4*i); t /= A; }
             /* garbage above slot fs must be ignored */
-            k |= (fs < 16) ? ((c * UINT64_C(0x9E3779B97F4A7C15)) << (4*fs)) : 0;
-            bad += kf_check(k, fs, max_lab < 13 ? max_lab : 13); cnt++;
+            if (fs < KF_NIBS)
+                k |= ((wkey_t)(c * UINT64_C(0x9E3779B97F4A7C15)) << (4*fs));
+            bad += kf_check(k, fs, max_lab); cnt++;
         }
     }
     u64 s = seed ? seed : 88172645463325252ULL;
+    int span = KF_MAXFS - 9 + 1;
     for (u64 r = 0; r < n_random; r++) {
         s ^= s << 13; s ^= s >> 7; s ^= s << 17;
-        int fs = 9 + (int)(s % 8);
-        u64 k = 0, t = s;
-        for (int i = 0; i < 16; i++) {
+        int fs = 9 + (int)(s % (u64)span);
+        wkey_t k = 0; u64 t = s;
+        for (int i = 0; i < KF_NIBS; i++) {
             t ^= t << 13; t ^= t >> 7; t ^= t << 17;
-            k |= (1 + t % 15) << (4*i);
+            /* valid nibbles 1..enc_v(MAX_LABEL) in the slots, anything above */
+            unsigned nib = i < fs ? 1 + (unsigned)(t % (u64)(1 + MAX_LABEL + 1))
+                                  : (unsigned)(t & 0xF);
+            k |= (wkey_t)nib << (4*i);
         }
-        bad += kf_check(k, fs, 13); cnt++;
+        bad += kf_check(k, fs, MAX_LABEL); cnt++;
     }
     if (checked) *checked = cnt;
     return (int)(bad > 0x7fffffff ? 0x7fffffff : bad);
 }
-#else  /* HAM_KEY17: reference versions only (design §2.7) */
-static inline int    label_count(wkey_t k, int fs, int8_t l)            { return label_count_ref(k, fs, l); }
-static inline wkey_t label_rename(wkey_t k, int fs, int8_t a, int8_t b) { return label_rename_ref(k, fs, a, b); }
-static inline wkey_t canon(wkey_t k, int fs)                            { return canon_ref(k, fs); }
-static inline int    dangling_ends(wkey_t k, int fs)                    { return dangling_ends_ref(k, fs); }
-int sm_kernel_selftest(int max_fs, int max_lab, uint64_t seed, uint64_t n_random,
-                       uint64_t *checked) {
-    (void)max_fs; (void)max_lab; (void)seed; (void)n_random;
-    if (checked) *checked = 0;
-    return 0;
-}
-#endif
 
 #ifndef HAM_KEY17   /* ── EH / PEH paths: key16 build only ── */
 /* ======================================================================

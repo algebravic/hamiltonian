@@ -1734,13 +1734,23 @@ $58\le n\le 75$. Every recomputed value agrees with the first one.
 The table gives the DP times of these runs; they exclude the ordering, which now
 takes at most $7$\,s.
 For $n=74$ the April code took $3449$\,s and later code $945$--$1205$\,s; the
-current code takes $309$\,s.
+build before the bit-parallel key primitives took $309$\,s, and the current code takes
+$200$\,s.
 Of the $2500$\,s saved between the April and the later code, about $1400$\,s
 was a sort after each introduce that was removed, $760$\,s merging (three steps
 no longer spilled to SSD once entries were smaller) and $280$\,s flushing.
-Up to $n=59$ the laptop is as fast as the $64$-core machine; for $62\le n\le 71$
-the larger machine is about three times faster, and the ratio grows to $3.7$ at
-$n=74$ and $4.8$ at $n=75$.
+The Linux times for $60\le n\le 76$ come from one run of the current code, in which
+the state-key operations (relabelling, counting dangling ends, label tests) are
+bit-parallel instead of loops over the frontier slots. They agree with the loops on every
+key of up to eight slots and on $2\cdot10^7$ random keys, the per-step tables agree for
+$n\le45$, and every count of the run agrees with the earlier values. Against the earlier
+build it is $1.15\times$ faster at $n=60$, $1.36\times$ at $n=61$, $1.40$--$1.57\times$ for
+$62\le n\le 76$, and $1.46\times$ at $n=75$ ($572\to392$\,s).
+The machine was shared during that run: the 1-minute load was about~$6$ before it started,
+and $321$ of the $756$\,GB were available, so the memory budget was about $312$\,GB; no
+step spilled to SSD. With the earlier build on both machines, the laptop is as fast as the
+$64$-core machine up to $n=59$; for $62\le n\le 71$ the larger machine is about three times
+faster, and the ratio grows to $3.7$ at $n=74$ and $4.8$ at $n=75$.
 The laptop runs also counted Hamiltonian cycles (option \texttt{--cycles}). At the
 last step, an edge joining the two ends of one chain closes a Hamiltonian cycle when
 every other frontier vertex is already interior; such transitions are counted instead
@@ -1755,8 +1765,9 @@ not count cycles.
 \caption{Undirected Hamiltonian paths in~$G_n$. $\pw$ is the width of the
 ordering used, which is the pathwidth. $|\text{HC}(G_n)|$ is the number of Hamiltonian
 cycles (OEIS A071984), counted in the same runs; it was not counted for $n=76,77$.
-DP times in seconds, current code with the edge-count ordering, on the $64$-core Linux
-machine and on the M3 Pro laptop.}
+DP times in seconds with the edge-count ordering. Linux: the $64$-core machine, current
+code, one run for $60\le n\le 76$ (14 December 2026); values marked~$^{*}$ are from the
+earlier build. M3 Pro: the laptop, earlier build.}
 \label{tab:counts}
 \begin{tabular}{rrrrrr}
 \toprule
@@ -1766,29 +1777,30 @@ $n$ & $\pw$ & $|\text{Ham}(G_n)|$ & $|\text{HC}(G_n)|$ & Linux & M3 Pro\\
 \midrule
 56 & & 47{,}746{,}712{,}739 & 55{,}792{,}448 & & \\
 57 & 11 & 68{,}092{,}497{,}615 & 75{,}126{,}741 &  & \\
-58 & 12 & 123{,}092{,}214{,}818 & 129{,}180{,}538 & 12.0 & 11.3\\
-59 & 13 & 332{,}409{,}010{,}079 & 357{,}114{,}149 & 17.1 & 17.0\\
-60 & 13 & 783{,}175{,}077{,}980 & 823{,}402{,}071 & 31.5 & 43.8\\
-61 & 14 & 3{,}711{,}439{,}128{,}718 & 3{,}902{,}161{,}448 & 46.4 & 96.9\\
-62 & 14 & 19{,}133{,}360{,}717{,}991 & 20{,}043{,}267{,}339 & 102 & 315\\
-63 & 14 & 121{,}460{,}168{,}051{,}419 & 131{,}420{,}398{,}568 & 122 & 349\\
-64 & 14 & 329{,}054{,}896{,}751{,}390 & 347{,}422{,}743{,}997 & 143 & 440\\
-65 & 14 & 780{,}444{,}607{,}816{,}976 & 811{,}591{,}067{,}418 & 142 & 450\\
-66 & 14 & 1{,}389{,}466{,}102{,}344{,}323 & 1{,}375{,}521{,}112{,}222 & 147 & 459\\
-67 & 14 & 2{,}317{,}807{,}210{,}864{,}530 & 2{,}159{,}853{,}876{,}413 & 150 & 457\\
-68 & 14 & 5{,}019{,}822{,}900{,}252{,}036 & 4{,}509{,}138{,}621{,}248 & 158 & 474\\
-69 & 14 & 6{,}697{,}388{,}275{,}608{,}246 & 5{,}603{,}698{,}745{,}762 & 158 & 472\\
-70 & 14 & 12{,}684{,}480{,}251{,}402{,}254 & 10{,}314{,}909{,}160{,}210 & 161 & 486\\
-71 & 14 & 65{,}830{,}124{,}660{,}217{,}873 & 56{,}939{,}697{,}082{,}402 & 175 & 527\\
-72 & 14 & 132{,}407{,}660{,}925{,}860{,}729 & 111{,}234{,}635{,}583{,}747 & 206 & 675\\
-73 & 14 & 536{,}884{,}024{,}745{,}221{,}467 & 443{,}314{,}510{,}687{,}607 & 237 & 800\\
-74 & 14 & 2{,}176{,}025{,}661{,}130{,}535{,}741 & 1{,}779{,}687{,}458{,}207{,}625 & 309 & 1136\\
-75 & 15 & 9{,}231{,}885{,}593{,}047{,}053{,}408$^{\dagger}$ & 7{,}547{,}554{,}228{,}714{,}007 & 572 & 2750\\
-76 & 15 & 28{,}772{,}434{,}214{,}332{,}904{,}622$^{\ddagger}$ &  & 1036 & \\
-77 & 16 & 98{,}510{,}838{,}812{,}245{,}048{,}911$^{\ddagger}$ &  & 2784 & \\
+58 & 12 & 123{,}092{,}214{,}818 & 129{,}180{,}538 & 12.0$^{*}$ & 11.3\\
+59 & 13 & 332{,}409{,}010{,}079 & 357{,}114{,}149 & 17.1$^{*}$ & 17.0\\
+60 & 13 & 783{,}175{,}077{,}980 & 823{,}402{,}071 & 27.4 & 43.8\\
+61 & 14 & 3{,}711{,}439{,}128{,}718 & 3{,}902{,}161{,}448 & 34.1 & 96.9\\
+62 & 14 & 19{,}133{,}360{,}717{,}991 & 20{,}043{,}267{,}339 & 67.3 & 315\\
+63 & 14 & 121{,}460{,}168{,}051{,}419 & 131{,}420{,}398{,}568 & 78.9 & 349\\
+64 & 14 & 329{,}054{,}896{,}751{,}390 & 347{,}422{,}743{,}997 & 91.2 & 440\\
+65 & 14 & 780{,}444{,}607{,}816{,}976 & 811{,}591{,}067{,}418 & 94.9 & 450\\
+66 & 14 & 1{,}389{,}466{,}102{,}344{,}323 & 1{,}375{,}521{,}112{,}222 & 96.2 & 459\\
+67 & 14 & 2{,}317{,}807{,}210{,}864{,}530 & 2{,}159{,}853{,}876{,}413 & 97.8 & 457\\
+68 & 14 & 5{,}019{,}822{,}900{,}252{,}036 & 4{,}509{,}138{,}621{,}248 & 102 & 474\\
+69 & 14 & 6{,}697{,}388{,}275{,}608{,}246 & 5{,}603{,}698{,}745{,}762 & 101 & 472\\
+70 & 14 & 12{,}684{,}480{,}251{,}402{,}254 & 10{,}314{,}909{,}160{,}210 & 105 & 486\\
+71 & 14 & 65{,}830{,}124{,}660{,}217{,}873 & 56{,}939{,}697{,}082{,}402 & 119 & 527\\
+72 & 14 & 132{,}407{,}660{,}925{,}860{,}729 & 111{,}234{,}635{,}583{,}747 & 140 & 675\\
+73 & 14 & 536{,}884{,}024{,}745{,}221{,}467 & 443{,}314{,}510{,}687{,}607 & 163 & 800\\
+74 & 14 & 2{,}176{,}025{,}661{,}130{,}535{,}741 & 1{,}779{,}687{,}458{,}207{,}625 & 200 & 1136\\
+75 & 15 & 9{,}231{,}885{,}593{,}047{,}053{,}408$^{\dagger}$ & 7{,}547{,}554{,}228{,}714{,}007 & 392 & 2750\\
+76 & 15 & 28{,}772{,}434{,}214{,}332{,}904{,}622$^{\ddagger}$ &  & 742 & \\
+77 & 16 & 98{,}510{,}838{,}812{,}245{,}048{,}911$^{\ddagger}$ &  & 2784$^{*}$ & \\
 \bottomrule
 \multicolumn{6}{l}{$^{\dagger}$Confirmed by two other orderings (see below).}\\
-\multicolumn{6}{l}{$^{\ddagger}$Confirmed by a second ordering; shared machine (see below).}
+\multicolumn{6}{l}{$^{\ddagger}$Confirmed by a second ordering; shared machine (see below).}\\
+\multicolumn{6}{l}{$^{*}$Earlier build (before the bit-parallel key primitives); see the text.}
 \end{tabular}
 \end{table}
 
@@ -1810,7 +1822,7 @@ With it, two runs of $n=75$ with different pathwidth-optimal orderings
 (the work-model optimum and the $V_7$ optimum, which differ in $71$ of the
 $75$ positions) both give $H(75)=9{,}231{,}885{,}593{,}047{,}053{,}408$,
 in $1047$ and $963$\,s on the $64$-core machine; a third run, with the ordering
-minimising the edge-count cost, took $572$\,s.
+minimising the edge-count cost, took $572$\,s, and $392$\,s with the current code.
 The same run on the M3 Pro laptop ($18$\,GB, $6$ threads, a different compiler and
 instruction set) took $2750$\,s and gave the same count.
 Now $H(75)/H(74)\approx4.24$, and the value lies on the asymptotic predictions
@@ -1824,7 +1836,8 @@ theorem.
 $H(76)=28{,}772{,}434{,}214{,}332{,}904{,}622$ was computed by two runs with different
 pathwidth-optimal orderings: the $V_7$ optimum ($1545$\,s; peak $1.75\cdot10^9$ states,
 $6.7\cdot10^{10}$ generated contributions) and the ordering minimising the edge-count cost
-($1036$\,s; peak $1.27\cdot10^9$ states, $4.5\cdot10^{10}$ contributions). Both ran on the
+($1036$\,s; peak $1.27\cdot10^9$ states, $4.5\cdot10^{10}$ contributions; $742$\,s with the
+current code). Both ran on the
 $64$-core machine while it was shared with other jobs, so the times are upper bounds; in both
 runs the time per generated contribution was the same, so the ratio of the times is the ratio
 of the work. $H(76)/H(75)\approx3.12$, and the residuals are $-0.25$ against the constant-$C$

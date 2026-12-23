@@ -6821,3 +6821,530 @@ open. The `[inst]` lines should show more spilling at steps 41–44, and
 the merge times should fall to roughly the thread-count ratio of the
 M3 Pro's instead of 3×.
 
+Question
+========
+In `data/linux_data/bigrun.txt` is a new run for n=60 through 76 on
+the linux machine. We should update the run times in the paper and the
+talk slides.
+
+Answer
+======
+I've updated the run times in the paper and the engineering talk to the new Linux run, and both compile. All 17 counts from `bigrun.txt` (n = 60–76) match b071983, and no step spilled to SSD. The other talk (`counting_hamiltonian.tex`) has no run times, so it needed nothing.
+
+**Paper (`hampath_paper_full.tex`)**
+- **Table 6:** the Linux column for n = 60–76 now has the new times. The three Linux times not in this run (n = 58, 59, 77) are marked * as coming from the earlier build, with a footnote, and the caption says so. The M3 Pro column is unchanged and is also labelled as the earlier build.
+- **Text after the table:**
+  - n = 74 now reads 309 s before the fast kernel and 200 s now.
+  - The new speed-ups: 1.15× at n = 60, 1.36× at n = 61, 1.40–1.57× for n = 62–76, and 572 → 392 s at n = 75.
+  - How the fast kernel was checked: it agrees with the old code on every key of up to eight slots and on 20 million random keys, the per-step tables agree for n ≤ 45, and all counts agree.
+  - The run conditions: the machine was shared (1-minute load about 6 at start), with 321 of 756 GB available, giving a 312 GB budget.
+  - The laptop-versus-Linux ratios (3× and so on) are now stated as being for the earlier build on both machines. The M3 Pro hasn't been rerun with the new code.
+- **The n = 75 and n = 76 paragraphs** each gain the current-code time: 392 s and 742 s.
+
+**Talk (`engineering_hamiltonian.tex`, "Sort–Merge Results" slide)**
+- The times for n = 61–76 are the new ones; n = 77 (2784 s) is marked as the earlier build.
+- The footnote and the "Scale" bullets are updated. The peak state counts on the slide were stale: they are now 2–3.6·10⁸ at width 14, and 9.1·10⁸ / 1.3·10⁹ at n = 75 / 76. The slide also notes that no step spilled to SSD.
+- My first edit overflowed the slide. I shortened it, and the rendered page now fits.
+- `engineering_hamiltonian_notes.md` now says where the times come from.
+
+Two caveats:
+- The run was on a shared machine. The load check warned at the start: another user's `utlz` process was at 91% of one core, out of 64. The effect on these times should be small, but they are upper bounds.
+- The n = 77 time still comes from the earlier build. If you rerun n = 77 with the current code, I can replace the last starred entries.
+
+I built both PDFs in my scratch copy with the Chinese-character
+package stubbed out. Nothing in your repo is committed yet.
+
+Question
+========
+I've updated the run times in the paper and the engineering talk to the new Linux run, and both compile. All 17 counts from `bigrun.txt` (n = 60–76) match b071983, and no step spilled to SSD. The other talk (`counting_hamiltonian.tex`) has no run times, so it needed nothing.
+
+**Paper (`hampath_paper_full.tex`)**
+- **Table 6:** the Linux column for n = 60–76 now has the new times. The three Linux times not in this run (n = 58, 59, 77) are marked * as coming from the earlier build, with a footnote, and the caption says so. The M3 Pro column is unchanged and is also labelled as the earlier build.
+- **Text after the table:**
+  - n = 74 now reads 309 s before the fast kernel and 200 s now.
+  - The new speed-ups: 1.15× at n = 60, 1.36× at n = 61, 1.40–1.57× for n = 62–76, and 572 → 392 s at n = 75.
+  - How the fast kernel was checked: it agrees with the old code on every key of up to eight slots and on 20 million random keys, the per-step tables agree for n ≤ 45, and all counts agree.
+  - The run conditions: the machine was shared (1-minute load about 6 at start), with 321 of 756 GB available, giving a 312 GB budget.
+  - The laptop-versus-Linux ratios (3× and so on) are now stated as being for the earlier build on both machines. The M3 Pro hasn't been rerun with the new code.
+- **The n = 75 and n = 76 paragraphs** each gain the current-code time: 392 s and 742 s.
+
+**Talk (`engineering_hamiltonian.tex`, "Sort–Merge Results" slide)**
+- The times for n = 61–76 are the new ones; n = 77 (2784 s) is marked as the earlier build.
+- The footnote and the "Scale" bullets are updated. The peak state counts on the slide were stale: they are now 2–3.6·10⁸ at width 14, and 9.1·10⁸ / 1.3·10⁹ at n = 75 / 76. The slide also notes that no step spilled to SSD.
+- My first edit overflowed the slide. I shortened it, and the rendered page now fits.
+- `engineering_hamiltonian_notes.md` now says where the times come from.
+
+Two caveats:
+- The run was on a shared machine. The load check warned at the start: another user's `utlz` process was at 91% of one core, out of 64. The effect on these times should be small, but they are upper bounds.
+- The n = 77 time still comes from the earlier build. If you rerun n = 77 with the current code, I can replace the last starred entries.
+
+I built both PDFs in my scratch copy with the Chinese-character
+package stubbed out. Nothing in your repo is committed yet.
+
+Question
+========
+I will also rerun these on the m2pro machine. Even though that has a
+slower processor than the m3 and m3pro, it has 32GB of RAM so ends up
+running faster than those on the large n runs.
+
+Answer
+======
+It may not be only the RAM. If it's the 12-core M2 Pro, it has 8 performance cores against the M3 Pro's 6 and the M3's 4. At n = 70 we saw the workers on both newer machines kept almost perfectly balanced, so DP time is close to total work divided by performance cores. Two more cores can offset slower cores, and a laptop with a fan should also hold its clock better than the iMac. The 32 GB matters most at n ≥ 74. At n = 76 the largest table alone is about 20 GB (1.27·10⁹ states × 16 bytes). On the 18 GB and 16 GB machines that means spilling to SSD, or macOS compressing memory, at the peak steps; 32 GB should hold more of it in RAM.
+
+To make the M2 Pro runs comparable with the others:
+1. **Tune first:** `uv run tune-params --output config/m2pro.yaml`, with Firefox and backups closed, then pass `--machine-yaml config/m2pro.yaml` to each run.
+2. **Use `--verbose --instrument`**, so `run_plots` can break each step into compute, flush and merge. It can then compare per-core speed and spilling with the M3 Pro and Linux runs.
+3. **Check the header lines** in each log. The load line should show no warning. The memory budget line should say how much of the 32 GB was available; if it's well under 32 GB, something else is holding memory.
+
+When the log is in `data/`, I'll check the counts against b071983. I
+can then add an M2 Pro column to Table 6, which would also replace the
+current M3 Pro column's earlier-build times with a same-build
+comparison against Linux.
+
+Question
+========
+I'd like to give a talk in which I try to motivate looking at
+pathwidth starting with the DAG whose nodes are "pointed sets" - pairs
+(S,v) where S is a subset of [1,...,n] and v is an element of S. The
+directed edge goes from (S,v) to (S union {w}, w), where (v,w) is an
+edge of the original graph and w not in S. If we put a source node
+with edges to all nodes of the form ({v},v) and a sink node with edges
+from all of the nodes of the form ([n],v) then there is a 1-1
+correspondence between directed hamiltonian paths in G and source to
+sink paths in the DAG (that's why we have to divide by 2 at the
+end). Whenever we have a DAG with a unique source and unique sink, we
+can count the number of source to sink paths by first making a
+topological order of the graph, and then propagating counts.  If one
+looks at that, one can ask for a topological order that needs the
+smallest "working set" - the set of vertices so far that are connected
+to a vertex further along in the order. As before, I spoke of live
+vertices - ones that actually have a path to the sink. As you pointed
+out, to do that completely is too hard, since it essentially requires
+one to determine if there's a Hamiltonian path. However I think that
+using minimal pathwidth can be motivated by looking for an order that
+allows us cheap rejection of nodes (i.e. nodes that are not live).  As
+a secondary improvement, is the Zhao Hui Du pruning, which, I think,
+is a short look ahead. Can you organize a talk around those ideas?
+
+Answer
+======
+I've organized the talk around your ideas, with one twist: the reason for leaving the pointed-set DAG turns out to make the pathwidth motivation sharper. The outline is in `doc/Papers/pointed_set_talk_outline.md` (attached), about 50 minutes, with time and main message for each part.
+
+**The observation that drives the talk.** In the pointed-set DAG, two live nodes with different S never have the same set of completions, because their completions use different vertex sets. So that DAG can't be shrunk by merging nodes with equal futures, except among nodes with the same S. The only saving left is rejecting dead nodes, and deciding liveness exactly is as hard as the original problem. That makes the jump to a different formulation necessary rather than just clever.
+
+**How pathwidth follows from "cheap rejection".** Process the vertices of G in an order σ, deciding each edge when its later endpoint arrives:
+- A vertex whose neighbours have all been processed is **closed**. Its degree can't change any more, so it can be checked exactly in constant time and then forgotten.
+- The processed vertices that aren't yet closed form the frontier. That is exactly what must be remembered, and the future of a partial solution depends only on the frontier pattern, so partial solutions with the same pattern merge.
+- The largest frontier over the run is the vertex separation of σ, and its minimum over σ is the pathwidth. So the minimum-pathwidth order is the one that lets every vertex be checked and forgotten as early as possible.
+- It's also the same "working set" idea, applied to G instead of to the DAG.
+
+**Du's pruning** comes in as you suggested, as a short look-ahead. Frontier states can still be dead before any vertex closes. Du's connectivity and forced-endpoint tests are necessary conditions on the unprocessed part, so they're a cheap relaxation of exact liveness. At n = 61 they give 4.8× fewer peak states and a 4.2× speed-up.
+
+**The parts:**
+0. The problem
+1. Counting paths in a DAG, and the working set
+2. The pointed-set DAG, as Held–Karp
+3. Live and dead nodes, with the observation above
+4. Orders on G, and pathwidth
+5. Du's pruning as look-ahead
+6. Choosing among optimal orders: the Kobayashi DAG, and the E+ mirror-image aside
+7. Results and open questions
+
+The outline also lists six figures to draw, which existing slides can be reused, and claims to state carefully:
+- the bijection is with directed paths, which is why the factor 2 needs n ≥ 2;
+- NP-completeness is for general graphs;
+- pathwidth bounds the exponent, not the constant (state counts still vary 1.4–3× among optimal orders);
+- Du's tests are a relaxation and can be net negative at small n.
+
+Shall I write the Beamer file with speaker notes next?
+
+Question
+========
+Yes. Write the Beamer file and speaker notes.
+
+Answer
+======
+The talk is written and both PDFs build: `pointed_set_talk.pdf` (29 slides) and `pointed_set_talk_notes.pdf`, both attached. The source is `doc/Papers/pointed_set_talk.tex`. I've added it to the Makefile's talk and notes lists, so `make pointed_set_talk.pdf pointed_set_talk_notes.pdf` builds both. The attached copies were built in the VM, which has no Chinese font package, so Du's characters are left out there; your Mac build will include them.
+
+It follows the outline. Each part has a speaker note with its time and main message, and the first note gives the timing for the whole talk (about 50 minutes) and what to cut if short.
+
+The figures are all TikZ, so no image files are needed:
+- the pointed-set DAG for the path a–b–c, with its dead nodes greyed out;
+- a small DAG with the working set marked at one step;
+- the closed / frontier / unprocessed picture on a ladder;
+- the n = 61 states-per-step curves with and without Du's tests.
+
+One change from the outline: the merging slide (16) now has a small example where two different partial forests, A and B, have the same frontier pattern. They become one state with count 2, while a third forest, C, is rejected by the closed-vertex test. On the ladder graph from slide 14 I couldn't find two forests that merge.
+
+Numbers worth knowing before you give it:
+- **Slide 19, n = 61 peak states:** these use the edge-count ordering. Without pruning the peak is 9.6·10⁷ (M3 run), with pruning 5.5·10⁷ (64-core run), only 1.75× apart. The 4.8× on slide 23 is with the work-model ordering. The note to slide 19 says so: how much Du's tests help depends on the ordering.
+- **Slide 23:** the 4.8× fewer peak states, 4.3× fewer total states and 4.2× faster are from the earlier build on the M3 Pro, with the same ordering in both runs.
+- **Slide 26:** the times are from the 14 December run, and n = 77 is starred as the earlier build.
+- **Slide 9:** I didn't claim a lower bound on the working set over all topological orders. It says only that every order creates all the reachable nodes, so the number of nodes is the real problem.
+- **The references slide** is a plain list, like your other talks; the
+  full entries are in `square_sum.bib`.
+  
+Question
+========
+So Zhao Hui Du's pruning idea is essentially a lookahead by 1. Is
+there anything to be gained by looking ahead by more than 1? The work
+would go up exponentially in the size of the lookahead, but perhaps
+there's some more intelligent dynamic lookahead. It's not clear if it
+would be worth it, even in the specific case of the square sum graphs.
+
+Answer
+======
+Two clarifications change the answer. Du's tests aren't really a lookahead by one step. And a literal k-step lookahead can't beat the DP itself. Stronger tests can still pay, though, and there is a cheap experiment that bounds how much any of them could gain.
+
+**Du's tests are relaxations, not a short lookahead.**
+- (D) is local: it checks each vertex's remaining degree against the degree it still needs.
+- (C) is global: it asks whether the whole unprocessed graph, together with the frontier chains, is connected.
+- Both are necessary conditions for the real question: can the boundary pattern be completed to a Hamiltonian path in the remaining graph?
+- So "look further ahead" really means "use a tighter relaxation of that completion problem".
+
+**Why simulating k more steps doesn't help.** Expanding a state's next k steps to see whether all its descendants die is exactly the work the DP does in those steps anyway, with one disadvantage: inside a per-state lookahead, descendants of different states don't merge, while in the DP they do. The only saving would be the storage and sorting of dead states in the meantime. So depth-k simulation is dominated by the DP itself.
+
+**What could pay: stronger tests, made cheap per state.** Most of the remaining graph is fixed within a step; only the frontier pattern varies from state to state. So the expensive part of a test can be computed once per step, leaving bit operations or a table lookup per state.
+1. **Cut-vertex tests.** Removing one vertex x from a graph with a Hamiltonian path leaves at most 2 components. With the frontier's path ends and chain links added, this generalises Du's connectivity test, which is the case with no vertex removed. The cut vertices of the unprocessed graph and the frontier vertices attached to each piece can be computed once per step, so the per-state check is a few mask operations. Sets of two removed vertices are possible, at quadratic cost per step.
+2. **Degree-constrained subgraph test.** Drop the "connected" and "no cycles" requirements. What remains is: does the remaining graph have a subgraph in which each vertex has the degree it still needs (2, or 1 for at most two path ends)? That is an f-factor problem, solvable in polynomial time by reduction to matching. It catches obstructions that Du's vertex-by-vertex test (D) misses, such as a set of unprocessed vertices that together have too few neighbours. It is too slow to run per state as it stands, but it may be precomputable for the vertices leaving soon.
+3. **Windowed exact lookahead, by table.** Take the frontier vertices that will be eliminated within the next k steps, and the next k vertices of σ. All of their remaining degree must come from a small known set of edges. Once per step, enumerate which patterns of those few slots can be completed within the window. Ignoring the pairing makes it a relaxation, so it stays sound. Then each state needs one table lookup indexed by its window slots. This is the "dynamic" version you're describing: the cost grows exponentially in the window per step, not per state, and the window can be chosen per step.
+
+Separately, any expensive test should run on deduplicated states, after the merge, not on every candidate in the workers. The final deduplication is 1.4–2.7×, so the test gets that much cheaper, at the cost of storing a few more dead contributions until the merge.
+
+**Is it worth it? Measure the headroom first.** For n up to about 50, compute exactly which states are live:
+- run the DP forward and keep every step's states;
+- sweep backward, marking a state live if any of its successors is live.
+
+For each step this gives the number of states, the number still dead after Du's tests, and how many steps those dead states survive. That bounds the gain from any further pruning: total states over total live states. It also tells which test to try. If the surviving dead states die within a step or two, each costs little and the headroom is small. If they survive many steps and spawn large subtrees, a stronger test could pay. Classifying them by which of tests 1–3 would have caught them estimates each test's yield before any of it is built. The forward-and-backward pass is the same join as the meet-in-the-middle idea from the E+ discussion.
+
+I honestly can't say yet whether it's worth it for the square-sum
+graphs. Du's tests already drop 12–21% of contributions per step, and
+at small n they cost more than they save, so any new test must be
+cheaper per state or run after deduplication. The headroom measurement
+would settle it cheaply. Shall I write the design note for it in
+`doc/Designs`?
+
+Question
+========
+Write a design note. Right now I think that we have the square sum
+graphs well in hand. More difficult graphs are things like the nxn
+knight's tour.
+
+Answer
+======
+Fixed: run `make pointed_set_talk.pdf` again; the fix is already in your copy of the file.
+
+The cause was the Chinese-name macro. I had defined `\zh` inside the argument of `\IfFileExists`, and TeX doesn't allow the `#1` of a macro definition inside another command's argument. It only failed on your Mac because the VM doesn't have the `CJKutf8` package, so its build never took the branch containing `#1`. The test now just sets a flag, and `\zh` is defined outside it.
+
+Checks in the VM:
+- Without `CJKutf8`, the talk builds as before (29 pages).
+- With a dummy `CJKutf8.sty`, the old error is gone. It only stops at the Chinese characters themselves, because the dummy has no Chinese font; your real `CJKutf8` does.
+
+The design note you asked for is `doc/Designs/liveness_headroom_design.md`, attached, written with knight graphs as the main target and the square-sum graphs as a control. Its plan is to measure, before building anything, how much a stronger test could possibly gain:
+1. **Measure first.** For small boards, compute exactly which states can still be completed: run the DP forward, then sweep backward. That gives, per step, how many states survive Du's tests but are dead, how long they last, and how much work they cause. The total is an upper bound on what any further pruning can save. Cheap Python prototype first, on knight 5×5 and 6×6 and G_30/G_40, then the C kernel for 6×6, strips and G_50.
+2. **Candidate tests,** each first scored against exact liveness, and none allowed to reject a live state:
+   - **Cut sets:** removing any set X of remaining vertices must leave at most |X| + 1 pieces. Du's connectivity test is the case of no vertex removed.
+   - **Colour balance, for knight graphs:** every remaining edge joins black to white. So the remaining degree needed on each colour, adjusted for the 2 − f path ends still unplaced (f = ends already fixed), must balance: |D| ≤ 2 − f and D ≡ f (mod 2). It costs two bit counts per state, and Du's tests don't see it.
+   - **Degree-constrained subgraph (f-factor) test:** the exact degree condition, solvable by matching or flow but too slow per state. It's only used to measure how much a local version could catch.
+   - **Window tables:** the "intelligent lookahead". Once per step, enumerate which patterns of the slots leaving in the next few steps are still feasible; each state then needs one table lookup. The cost grows exponentially in the window, but per step, not per state.
+3. **How they'd be deployed:** cheap tests on every candidate in the workers, expensive ones only on the deduplicated states after the merge. Each test is enabled per step only when its measured yield on a sample pays for its cost.
+
+The knight section also records:
+- **Widths:** 8×8 needs width 16, so it fits the 17-slot key build; 9×9 and larger would need a wider key.
+- **Reference counts** to validate against: 864, 3,318,960, 82,787,609,160 (which our earlier 7×7 run matches) and 9,795,914,085,489,952 for 8×8.
+- **A baseline to run first:** knight 6×6 and 7×7 with and without
+  Du's tests.
+  
+Question
+========
+The slides for the talk are good. One minor point - we managed to
+improve Kobayashi's algorithm. Recall that his algorithm just gave a
+test if the pathwidth was <= k. We (mostly you) improved it greatly by
+using Dijkstra and seeing that we could actually encode most of the
+minimal pathwidth orders that we could then optimize over. That's the
+essential contents of the other paper/talk. So you should just add a
+short comment about the improvement of the algorithm inspired by
+Kobayashi.
+
+Answer
+======
+I've added the improvement to slide 24, and the slides still build (29 pages, nothing overflowing). The slide now reads:
+- Kobayashi's relevant-set DP (2015) only decides whether pw ≤ k.
+- **Our improvement:** a step's cost doesn't depend on k, so the pathwidth is a min-bottleneck path in the DAG of vertex sets. One Dijkstra-style search finds it, without supplying k.
+- Keeping the whole optimal layer gives a DAG whose source-to-sink paths are pw-optimal orders.
+- The secondary-cost optimisation over that DAG, and the caveat that it is a strict subfamily of the optimal orders, stay as before.
+
+The speaker note now has one sentence for this, and points to the pathwidth paper and talk for the details.
+
+While checking this I also corrected a number. The slide had said "≥
+10²⁶ optimal orders for n = 75", which I can't support. The Kobayashi
+slide in your counting talk gives 1.6·10²⁶ for n = 57 and 2.2·10³³ for
+n = 61, so the slide now cites the n = 61 figure.
+
+Question
+========
+The audience of the talk might not be familiar with pathwidth or
+treewidth. The reference to them needn't be long. Something like:
+Robertson and Seymour gave a description of a graph which showed how
+pathlike (pathwidth) or treelike (treewidth) the graph was by covering
+the nodes by subsets (bags). You needn't use exatctly that, but, since
+we've gone through the trouble of being very explicit about the
+meaning of vertex separation (which, I think, historically predates
+Robertson and Seymour), the fact that Kinnersley proved that vertex
+separation was the same as pathwidth unifies things.
+
+Answer
+======
+I've added a one-slide introduction to pathwidth and treewidth, right after the vertex-separation slide. The talk is now 30 slides, and both PDFs still build with nothing overflowing.
+
+**The new slide 18, "Pathwidth and Treewidth in One Slide":**
+- Robertson and Seymour (Graph Minors I and II) measure how path-like or tree-like a graph is by covering its vertices with bags.
+- **Path decomposition:** bags in a row, every edge inside some bag, and the bags containing a vertex consecutive. The width is the largest bag size minus one, and pw(G) is the least width.
+- **Tree decomposition:** the same with the bags on a tree, so treewidth is never larger than pathwidth.
+- **The link to the talk:** from an order σ, bag k is the frontier just before step k plus the vertex being introduced. That gives a path decomposition of width vs(σ), and Kinnersley (1992) shows the best widths agree.
+- **A small picture:** the bags for the ladder of slide 14, width 2.
+- **One closing line:** vertex separation, from linear layouts (Lengauer 1981, pebbling and VLSI), is the older notion, and Kinnersley's theorem unifies the two.
+
+The speaker note gives it 1.5 minutes. It adds that the bag-equals-frontier-plus-one picture is why the code needs pw + 1 slots during a step, and that treewidth is smaller for G_n, which links to the open question.
+
+**Other changes:**
+- The vertex-separation slide now points forward to the new slide.
+- I added Robertson–Seymour (Graph Minors I, II) and Lengauer (1981) to the references slide.
+- Every "slide N" reference after the insertion is renumbered.
+- The timing plan is adjusted: Part IV goes from 12 to 13.5 minutes and Part VI from 4 to 3, about 51 minutes in total.
+
+**To check:** I gave Lengauer's 1981 paper on pebbling and graph
+separation as an example of the earlier vertex-separation literature
+from memory, without looking it up. Please check it before the talk.
+
+Question
+========
+I just glanced at the Lengauer reference. That is exactly relevant. In
+fact his pebbling of a DAG is essentially the problem that we
+outline - the vertex order gives the pebbling.
+
+Answer
+======
+That makes his paper a better citation than the passing mention I gave it. The working set on slide 5 is exactly the pebble count in the black pebble game on the DAG, under one restriction. In that game you may place a pebble on a node once all its predecessors carry pebbles, and remove a pebble at any time. Computing each node once, in a topological order, and keeping its count until its last successor is done, never recomputes anything. That uses the working set plus one pebble, for the node being computed. So the least working set over topological orders is the fewest pebbles needed without recomputation.
+
+The general game also allows recomputation: a node can be pebbled again after its pebble is removed. That trades time for space. Counting paths allows it too, since a count can simply be recomputed, at a cost in time. So slide 9's "every order creates all the nodes and uses every edge once" is the case without recomputation. It is the right case for us, because time is already the binding cost.
+
+I'd change two places, plus a line of speaker notes for each:
+- **Slide 5 (the working set):** add one line saying that this is the black pebble game played without recomputation, and that Lengauer (1981) relates pebbling to vertex separation. The same notion then appears at both levels of the talk: pebbling the DAG of states, and vertex separation of G.
+- **Slide 18 (pathwidth and treewidth):** reword the closing line, so that it says vertex separation comes from linear layouts and pebbling.
+
+I've only seen his title, not the paper itself, so I'd keep the slides to the pebble-game facts above and cite him for the connection. If you'd like his specific theorem on the slide, tell me what it says and I'll phrase it.
+
+Shall I make these edits to the slides?
+
+Question
+========
+His paper is in `literature/BF00264496.pdf`
+
+Answer
+======
+I read the paper (Acta Informatica 16, 1981, pp. 465–475) and tied it into the talk. It's an even closer fit than "relevant": the pebbling order in his game is exactly the processing order σ in ours, so his cut is a frontier in our sense.
+
+**What he proves**
+- **The pebble game:** in the progressive black–white pebble game each node is pebbled exactly once, so there is no recomputation. White pebbles are guesses, verified later.
+- **His vertex separator game:** an undirected graph's vertices are pebbled in some order. After each move the cut is the set of unpebbled vertices adjacent to pebbled ones, and the cost is the largest cut.
+- **Theorem 2:** a DAG G can be pebbled progressively with K black–white pebbles exactly when his game on G_u costs at most K − 1. G_u is the undirected graph obtained by joining the immediate predecessors of every node into a clique and dropping directions. He shows both problems are NP-complete.
+
+**Two connections to our material**
+- His cut, the unpebbled vertices next to pebbled ones, is the frontier seen from the unprocessed side. That is Knuth's E+ frontier, not ours.
+- He notes that reversing the order changes the cost in general, which matches our mirror-image observation about E+.
+
+**Slide changes** (both PDFs build, 30 pages, nothing overflowing)
+- **Slide 5 (the working set):** a new bullet says that computing each node once, without recomputation, is a progressive pebbling using the largest working set plus one pebbles. The speaker note states the pebble-game rules, and says recomputation could save pebbles but costs time, which for counting is already the binding cost. To fit it I dropped the "vertex separation, more on this name later" bullet.
+- **Slide 18 (pathwidth and treewidth):** the closing line now says that vertex separation is the older notion. Lengauer shows that pebbling a DAG without recomputation is a vertex-separation game, and Kinnersley identifies vertex separation with pathwidth. The speaker note gives Theorem 2 precisely, as above, including his remarks on reversal and NP-completeness.
+- **Slide 26 (E+ aside):** the note adds that Knuth's frontier is the cut of Lengauer's game.
+- **References:** Lengauer's entry now has the page numbers.
+
+**One caveat:** his equivalence is stated for black–white
+pebbling. Our counting DP uses only black pebbles, since every count
+is computed, never guessed. So the slides say only "a
+vertex-separation game", not that our working set is exactly his
+game's cost.
+
+Question
+========
+We never produced the slides for the stanford talk. One thing that you
+mentioned in the notes, is to measure cache misses.  Does mac os not
+have a way to do that? If I run it on the linux machine, since I'm
+sharing it with another user who's doing a lot of computation wouldn't
+that obscure the right answer?
+
+Answer
+======
+Yes, macOS can count cache misses. And on the shared Linux machine the counts would be your process's own, but the other user's job would inflate them, so the Mac is the better place to measure.
+
+**On the Mac**
+- **Instruments' "CPU Counters" template** reads the hardware performance counters on Apple Silicon. It runs from the command line too:
+  ```
+  xctrace record --template 'CPU Counters' --launch -- <command>
+  ```
+  You choose the events in the template. The useful ones are load and store misses in the L1 data cache, and misses in the address-translation cache (TLB). The full event list for each chip is in `/usr/share/kpep/<chip>.plist`. Apple documents only part of it, so check whether L2 or system-level cache miss events exist for the M3 before planning around them; I'm not sure they do.
+- **`/usr/bin/time -l`** already gives instructions retired and cycles, as in the E+ logs. Instructions per cycle is a cheap first indicator: a program stalled on memory has low IPC.
+- **For the talk's comparison,** E+ (single-threaded) against ours with 1 thread, at a few n on both sides of the crossover we saw near n = 58. Report misses per contribution, so the counts are comparable across programs and sizes. With the machine otherwise idle (no Firefox, no IDrive), that measures the cache argument directly.
+
+**On the shared Linux machine**
+- **Your counts stay yours.** `perf stat` virtualizes the counters per process (or per thread), so it never counts the other user's events.
+- **But the values are distorted:**
+  - The last-level cache is shared by all cores. Their job evicts your data, so your last-level misses go up. That's exactly the quantity you'd want to compare.
+  - Memory bandwidth is shared too, so stall cycles and time are inflated.
+  - The L1 and L2 caches are private to a core, so those miss counts are mostly clean. The exception is a hyperthread sharing your physical core with one of their threads: then even L1 and L2 are contended.
+- **Mitigations,** if you must measure there:
+  - pin the runs with `taskset` to cores the other job isn't using (check with `top` or `htop` first);
+  - repeat each measurement a few times and look at the spread;
+  - treat last-level-cache numbers as upper bounds.
+
+  Better still, use a time when the machine is idle.
+
+**The Stanford slides.** Right, I wrote only the outline
+(`doc/Papers/stanford_talk_outline.md`), not the slides. Its material
+has moved on since: the E+ crossover near n = 58, E+'s memory blow-up
+on the 16 GB machine, the fast kernel, the load-balance results, and
+now Lengauer and the pointed-set framing. I can write the Beamer file
+and speaker notes now from the outline plus those results, reusing
+slides from the other three talks, with the cache-miss slide left as a
+placeholder until you've run the Mac measurement. Shall I start?
+
+Question
+========
+Yes start. We can always edit them later.
+
+Answer
+======
+The Stanford talk is written: 29 slides with speaker notes, attached as `stanford_talk.pdf` and `stanford_talk_notes.pdf`. The source is `doc/Papers/stanford_talk.tex`, and it's in the Makefile's talk and notes lists. One sentence in a narrow column on slide 17 runs about 4 mm into the margin; otherwise nothing overflows.
+
+It follows the outline, about 50 minutes, with each part's time and main message in the notes:
+
+0. **Opening:** the three ingredients (the order, the pruning, the storage) and E+ as the baseline.
+1. **E+'s own language:** configs, classes and frontier. Then the lemma that our DP is E+ run backwards, with its one-line proof and the frontier-size table, and a table comparing the two designs.
+2. **Du's tests:** soundness in Lean, and the n = 61 states-per-step plot.
+3. **Orderings:**
+   - pathwidth for each n;
+   - one slide on bags, Kinnersley and Lengauer;
+   - the bottleneck-search improvement to Kobayashi's algorithm and the DAG of optimal orders;
+   - which side of the cut has fewer states, with numbers from the E+ runs.
+4. **Memory hierarchy, the core (12 slides):**
+   - a step is a map plus a reduce, and why lookups lose at scale;
+   - what we tried first, then generate → sort → merge;
+   - buffer sizes for the M3 Pro and Linux, taken from the actual run headers;
+   - balancing by hashing, with the shard simulation;
+   - memory: planning against available memory, the iMac case, and the macOS `free()` trap;
+   - the bit-parallel key operations;
+   - E+ versus ours on the M3, as a table and a cost-per-contribution plot;
+   - the cache-miss slide, and lessons.
+5. **Correctness:** CRT recovery, confirmation by a second order, and the withdrawn n = 75 value.
+6. **Results, open questions** (knight's tours included), summary and references.
+
+The E+ comparison slides (21 and 22) need care when you present them:
+- Our runs there used the earlier build, before the bit-parallel kernel, which would cut our CPU time about 1.5×.
+- E+'s memory column is macOS's peak footprint, which includes compressed pages.
+- From n = 61 on, both programs' times are distorted by memory pressure and the iMac's power limit.
+- The two "per contribution" figures don't count quite the same thing: E+ counts all its contributions, ours counts only those written after pruning. The slide says so.
+- The slides state the honest conclusion. E+ wins while everything fits in memory, ours wins wall time from about n = 58, and on CPU alone E+ is ahead at n = 63.
+
+Slide 23 (cache misses) is a placeholder. It lists the planned measurement on the M3 Pro: `xctrace` CPU counters plus `/usr/bin/time -l`, E+ against ours on 1 thread at n = 56, 58 and 60. The timing note says to skip it until the numbers exist.
+
+Rerunning the E+ comparison on an idle machine with the current build
+would replace the most caveated numbers in the talk. The M3 Pro is the
+better machine for it: it has a fan, and it's the one the cache-miss
+plan uses.
+
+Question
+========
+In `data/linux_data/linux_new77.txt` is the latest run with the latest
+code on the 64 core linux. The time is much better. Though the fact
+that pw=17 means that it's using a different data structure which
+might make things less efficient.
+
+Answer
+======
+By my reading this run isn't faster than the best earlier n = 77 run, but your hunch about the 17-slot keys is right, and it's the main cost. The count is correct: 98,510,838,812,245,048,911, matching b071983. The CRT recovery at steps 75–76 took seconds.
+
+**Times.** This run's DP took 3149 s. The earlier runs in `data/linux_data` are:
+- `new_77_sm_new_pruned-v2.txt` (the V₂ order): 5093 s;
+- the edge-count-order run (2784 s), whose time is in the paper's table.
+
+So it's 1.6× faster than the V₂ run, and 13% slower than the earlier edge-count run, which used the same order. If the V₂ run is what you're comparing against, the improvement is real but comes from the order.
+
+**What the 17-slot build costs.** The ordering's pathwidth is still 16 (`kpw: pw=16`). During a step the frontier holds one more vertex, so it needs 17 slots, and the code switches to the 17-slot key build (`using variant key17`). Total CPU time per candidate output, across all workers:
+
+| run | key build | CPU per candidate | DP time |
+|---|---|---|---|
+| n = 75 (14 Dec) | 16-slot, fast kernel | 446 ns | 392 s |
+| n = 76 (14 Dec) | 16-slot, fast kernel | 449 ns | 742 s |
+| n = 77 (this run) | 17-slot | **1104 ns** | 3149 s |
+
+Each candidate costs about 2.5× as much. Computing new states is 80% of the DP time here (2523 of 3149 s); the merge (352 s) and sorting (296 s) are small. Two reasons for the 2.5×, in likely order of size:
+1. **The fast kernel isn't in the 17-slot build.** The run reports `kernel=fast`, but that build still uses the original loops. I deferred it as the last phase of the design, and the header line is misleading on this point; I'll fix the reporting.
+2. **The 17-slot key is 128 bits wide.** Every slot read and write in those loops is a variable shift on a 128-bit integer, which costs several instructions with a branch on the shift amount. Each output is also packed back into 64 bits for storage, with table lookups.
+
+**The machine was busy.** At the start the load was 9.2, and `sglang` was using about 8 cores. Only 301 of 756 GB was available. The workers still balanced at 89% efficiency, the same as the 14 December run. So the 13% against the earlier run is plausibly load, and this isn't a regression. Peak 3.6·10⁹ states, no spilling.
+
+**What a 17-slot fast kernel would give** (estimate, not measured):
+- Keep slots 0–15 in a 64-bit word, handled by the existing bit-parallel code, and treat slot 16 separately as a scalar.
+- That should bring the cost per candidate close to the 16-slot figure. If it reached 450 ns, computing would fall from about 2500 s to about 1000 s, and n = 77 would take roughly 1600–1700 s.
+- It matters beyond n = 77: the 8×8 knight's tour has pathwidth 16, so it also needs 17 slots and would run at this slower rate.
+
+Should I write the design note for the 17-slot fast kernel in
+`doc/Designs` and then implement it? That's phase 5 of the
+fast-transition design. Meanwhile I'd leave the paper's n = 77 entry
+at 2784 s, since this run is slower and was on a busier machine.
+
+Question
+========
+Write the design note for the 17-slot fast kernel and then implement
+it. If I want to try n=78 (or maybe higher) that would really be
+necessary.
+
+In about 2 weeks I'm going to have new big machine all to myself - an
+m5pro mac mini with 24 cores and 48GB memory. I hope that things will
+run really fast on that.
+
+Also, for reference, I ran Zhao Hui Du's path4 for n=50 on my M3. The
+time is here: `doc/contrib/path4_50.txt`
+
+Answer
+======
+The 17-slot fast kernel is in, and every test I ran passes. The design note is `doc/Designs/key17_fast_kernel_design.md`. In the VM it makes the 17-slot build 1.9× faster, but that build is still 1.7× slower than the 16-slot one.
+
+**What changed (`ham_dp_c.c`)**
+- The bit-parallel key operations are now written once and work for both the 64-bit key (16 slots) and the 128-bit key (17 slots), so the 17-slot build actually uses the fast kernel. The `kernel=fast` line in the log is now true for both.
+- New: a fast `label_max`, the operation that picks a new chain label.
+- Two small tweaks avoid 128-bit multiplies inside these operations.
+
+**Checks**
+- **Self-test:** fast and reference code agree in both builds on 21 million keys each: exhaustive up to 7 slots, plus random keys of up to 16 or 17 slots.
+- **Step by step:** with the 17-slot build forced, the per-step checksums are identical between fast and reference at n = 34 and 45.
+- **Existing tests:** all pass, including the 17-slot random graphs checked against Held–Karp, which now run with the fast kernel.
+
+**Speed** (VM, 1 thread, n = 56, compute time per candidate output):
+
+| build | reference | fast |
+|---|---|---|
+| 16-slot | 160 ns | 59 ns |
+| 17-slot | 198 ns | 103 ns |
+
+The individual operations on the 128-bit key are now only slightly slower: canonicalising a 16-slot key takes 32 ns against 26 ns, and converting to and from the 64-bit stored form costs about 2 ns. So the remaining 1.7× is spread over all the 128-bit slot handling, with no single fix. Scaled to the Linux run, n = 77 should take about 1900–2000 s instead of 3149 s. That's an estimate; your next run will tell.
+
+**n = 78:**
+- Its pathwidth is 16 (I computed it in the VM: 61 s), so the 17-slot build is enough.
+- Going by 0.9, 1.3 and 3.6·10⁹ peak states for n = 75–77, expect a largest table of several billion states, 100 GB or more. With about 300 GB free on the Linux box, some steps will spill to SSD.
+- If 17-slot runs become the norm, keeping slots 0–15 in a 64-bit word and slot 16 separately should close most of the remaining gap. The 8×8 knight graph would benefit too. The design note describes this option.
+- A larger n with pathwidth 17 would need 18 slots, which no longer fit the 64-bit stored key: a separate design.
+
+**The M5 Pro Mac mini**
+- **Memory is the limit, not cores.** 48 GB is less than the largest table at n = 77 alone (3.6·10⁹ states × 16 B = 58 GB), so n ≥ 77 will spill heavily. The Linux machine stays the place for n ≥ 77. For n ≤ 76, and for E+ comparisons and cache-miss measurements, a quiet machine of your own is ideal.
+- **Workers should run on the performance cores only.** Each worker gets a fixed slice of every step's work, so a worker on an efficiency core makes the whole step wait. `tune-params` already picks the performance-core count; run it first and use its YAML.
+
+**Du's `path4` at n = 50:** the count 204,853,870 matches the
+b-file. It took 155 minutes on the M3, against about 1 s of DP time
+for ours (0.76–1.3 s in the E+ comparison runs). The difference is
+almost entirely the order: it processes the vertices n, n−1, …, 1. For
+that order the frontier gets to the mid-30s at n = 50 (36 in our
+frontier table, counting Knuth's extra vertex), against 9 for the
+optimal one. That makes a good one-line illustration for the talks of
+why the order matters more than the code.

@@ -168,3 +168,6 @@ Without pruning, phase 1 alone halves compute. With pruning the gain is 1.3×: t
 - `label_rename`: 17–22 → 2–14 ns.
 
 VM timings are noisy. Re-measure on the M3 / M3 Pro.
+
+
+Phase 5 (key17) is done; see `key17_fast_kernel_design.md` (2026-12-22).

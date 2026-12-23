@@ -16,8 +16,8 @@
 # Chinese names in the bibliography).
 
 PAPERS := hampath_paper_full pathwidth_linear square_sum_bounds square_sum_bounds_long
-TALKS  := counting_hamiltonian engineering_hamiltonian square_sum_talk
-NOTED  := counting_hamiltonian engineering_hamiltonian
+TALKS  := counting_hamiltonian engineering_hamiltonian square_sum_talk pointed_set_talk stanford_talk
+NOTED  := counting_hamiltonian engineering_hamiltonian pointed_set_talk stanford_talk
 
 LATEX      ?= pdflatex
 BIBTEX     ?= bibtex
